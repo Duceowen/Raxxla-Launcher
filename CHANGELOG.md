@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.1
+
+- Added double-clickable `Raxxla.cmd` and `Install-Raxxla.cmd`.
+- Added `START HERE.txt` with extraction/install instructions.
+- README now explains not to double-click `.ps1` files.
+- No launcher logic changes.
+
 ## v1.0.0
 
 - First portable release.

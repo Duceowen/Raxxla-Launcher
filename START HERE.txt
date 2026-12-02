@@ -1,0 +1,18 @@
+Raxxla Launcher v1.0.1
+======================
+
+Extract this ZIP somewhere, then double-click:
+
+    Install-Raxxla.cmd
+
+That installs Raxxla to:
+
+    %LOCALAPPDATA%\Raxxla
+
+and creates a desktop shortcut named Raxxla.
+
+To run Raxxla directly from the extracted folder without installing, double-click:
+
+    Raxxla.cmd
+
+Do not double-click Raxxla.ps1. Windows usually opens .ps1 files in Notepad.

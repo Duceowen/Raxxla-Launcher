@@ -52,6 +52,22 @@ Automatic updates are limited to EDHM UI and EDHM 2DMigoto. Both verify SHA256 a
 
 ## Install
 
+Extract the ZIP, then double-click:
+
+```text
+Install-Raxxla.cmd
+```
+
+To run directly from the extracted folder without installing, double-click:
+
+```text
+Raxxla.cmd
+```
+
+Do not double-click `Raxxla.ps1`; Windows usually opens PowerShell scripts in Notepad.
+
+Advanced/manual install:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Install-Raxxla.ps1
 ```
