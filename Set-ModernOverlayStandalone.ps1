@@ -40,7 +40,7 @@ function Set-ModernOverlayStandalone {
 
         $edmc = [bool](Get-Process EDMarketConnector -ErrorAction SilentlyContinue)
         if($edmc){
-            Write-StandaloneLog ('Modern Overlay standalone_mode written as '+$token+', but EDMC is already running. The plugin only reads this at overlay start, so the mode will apply the next time EDMC starts. Not restarting EDMC.')
+            Write-StandaloneLog ('Modern Overlay mode set to '+$token+'; it applies on the next EDMC start.')
         } else {
             Write-StandaloneLog ('Set Modern Overlay standalone_mode to '+$token+'.')
         }

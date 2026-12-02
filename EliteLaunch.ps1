@@ -403,22 +403,9 @@ try{
         Start-Sleep -Seconds 1
     }
     if((Get-Date) -ge $deadline){Log 'WARNING: no game/launcher process observed within 90 seconds. Check Steam.'}
-    # MinEdLauncher is only a wrapper. Close its leftover window once the game
-    # process is up so no extra black box stays on the desktop. The wrapper can
-    # be seen before the game process, so wait briefly for the game first.
-    try{
-        $gameDeadline=(Get-Date).AddSeconds(90)
-        while((Get-Date) -lt $gameDeadline -and -not (Get-Process EliteDangerous64 -ErrorAction SilentlyContinue)){Start-Sleep -Seconds 1}
-        $gameUp=Get-Process EliteDangerous64 -ErrorAction SilentlyContinue
-        if($gameUp){
-            foreach($p in @(Get-Process MinEdLauncher -ErrorAction SilentlyContinue)){
-                try{[void]$p.CloseMainWindow()}catch{}
-                Start-Sleep -Milliseconds 500
-                if(-not $p.HasExited){try{$p.Kill()}catch{}}
-                Log ('Closed leftover MinEdLauncher pid='+$p.Id)
-            }
-        }
-    }catch{Log ('WARNING: MinEdLauncher cleanup failed: '+$_.Exception.Message)}
+    # MinEdLauncher is only a wrapper. Let it /autoquit on its own so Steam keeps
+    # tracking the launched app cleanly; killing it can poison Steam's running state.
+    Log 'MinEdLauncher left running for clean Steam /autoquit exit.'
 }catch{
     Log ('ERROR: '+$_.Exception.Message)
     Write-Error -Message $_.Exception.Message -ErrorAction Continue

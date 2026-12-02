@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.7
+
+- Preserved EDMC Frontier CAPI auth (`cmdrs` / `fdev_apikeys`) across Raxxla profile switch/restore so stale profile snapshots do not overwrite fresh tokens and cause repeated EDMC verify prompts or 401 refresh loops.
+- Profile restore now backs up the live EDMC auth state before restoring a main snapshot, then reapplies the live auth.
+- Session watcher now logs lingering `EliteDangerous64`/`EDLaunch`/`MinEdLauncher` processes after game exit to help diagnose Steam "still running" reports.
+
 ## v2.0.6
 
 - Added **EDHaptics** as an explicit optional companion tool; it no longer waits for the game to exit and no longer has an "On Exit" name.
