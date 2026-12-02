@@ -5,27 +5,27 @@ Extract this ZIP, then double-click:
 
     Install-Raxxla.cmd
 
-It installs the full Raxxla Launcher to:
+It installs Raxxla to %LOCALAPPDATA%\Raxxla-Full and creates two desktop
+shortcuts with the green R icon:
 
-    %LOCALAPPDATA%\Raxxla-Full
+    Raxxla                 - full control panel (account, controls, view,
+                             store, instances, presets, companions, updates)
+    Raxxla Quick Launch    - silent Minimal launch, no windows, no updates
 
-and creates desktop shortcuts:
+Both shortcuts start Raxxla without a black console window. Only windows
+you actually need are shown. Companion tools are started only when you
+select them in the GUI; the Minimal preset starts none of them.
 
-    Raxxla
-    Raxxla Quick Launch
+Useful buttons in the GUI:
 
-The Raxxla shortcut opens the full GUI with account, controls, view,
-store, instances, presets, companion tools, ED-UP update, and EDMC
-profile management.
+    LAUNCH ELITE     start the game with the current settings
+    UPDATES          check / safely apply tool updates
+    SHORTCUTS        recreate the two desktop shortcuts
+    SAVE EDMC PROFILE  snapshot the selected account's EDMC state
 
-If you installed with shortcuts disabled, or they were removed later,
-double-click:
+If the shortcuts are removed later, double-click Create-Shortcuts.cmd,
+or open the GUI and click SHORTCUTS.
 
-    Create-Shortcuts.cmd
-
-It recreates both:
-
-    Raxxla
-    Raxxla Quick Launch
-
-Do not double-click .ps1 files. Windows opens them in Notepad.
+The install folder keeps helper scripts out of sight so it stays tidy.
+They are still there; Windows Explorer just hides them. Do not double-click
+.ps1 files - Windows opens them in Notepad. Use the shortcuts or .cmd files.

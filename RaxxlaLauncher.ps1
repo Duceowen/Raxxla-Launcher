@@ -188,6 +188,70 @@ function Get-RaxxlaPresetTools([string]$Name) {
     return @()
 }
 
+function Initialize-ObsSettings {
+    try {
+        $ui = Join-Path $env:APPDATA 'obs-studio\user.ini'
+        if (Test-Path -LiteralPath $ui) {
+            $text = Get-Content -LiteralPath $ui -Raw
+            if ($text -match 'ConfirmOnExit=true') {
+                Set-Content -LiteralPath $ui -Value ($text -replace 'ConfirmOnExit=true','ConfirmOnExit=false') -NoNewline -Encoding UTF8
+                Log 'Turned off OBS ConfirmOnExit.'
+            }
+        }
+        $wsJson = Join-Path $env:APPDATA 'obs-studio\plugin_config\obs-websocket\config.json'
+        $edmcToml = Join-Path $env:LOCALAPPDATA 'EDMarketConnector\config.toml'
+        if ((Test-Path -LiteralPath $wsJson) -and (Test-Path -LiteralPath $edmcToml)) {
+            $line = Get-Content -LiteralPath $edmcToml | Where-Object { $_ -match 'edmc_pvp_bot\.obs\.password|obs\.password' } | Select-Object -First 1
+            if ($line -and $line -match '=\s*"(.+)"') {
+                $wanted = $Matches[1]
+                $ws = Get-Content -LiteralPath $wsJson -Raw | ConvertFrom-Json
+                if ($ws.server_password -cne $wanted) {
+                    Copy-Item -LiteralPath $wsJson -Destination ($wsJson + '.prev') -Force
+                    $ws.server_password = $wanted
+                    [IO.File]::WriteAllText($wsJson, ($ws | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+                    Log 'Synced OBS WebSocket password to the PvP Bot setting.'
+                }
+            }
+        }
+    } catch { Log ('WARNING: OBS settings prep failed: ' + $_.Exception.Message) }
+}
+
+function Test-RaxxlaUnhealthyProcess([string]$ProcName) {
+    $procs = @(Get-Process -Name $ProcName -ErrorAction SilentlyContinue)
+    if (-not $procs.Count) { return @() }
+    $closed = @()
+    foreach ($p in $procs) {
+        $title = [string]$p.MainWindowTitle
+        if ($ProcName -eq 'obs64' -and $title -match 'Error|Crash|Safe Mode') {
+            Log ('OBS is stuck on "' + $title + '"; closing it so it can restart cleanly.')
+            try { [void]$p.CloseMainWindow() } catch {}
+            Start-Sleep -Milliseconds 800
+            if (-not $p.HasExited) { try { $p.Kill() } catch {} }
+            $closed += $p
+        }
+    }
+    return $closed
+}
+
+function Invoke-ObsCrashRecovery {
+    # OBS can show a crash-recovery dialog after an unclean exit. Choose
+    # "Run in Normal Mode" so the replay buffer is actually started.
+    try {
+        Add-Type -AssemblyName UIAutomationClient
+        Add-Type -AssemblyName UIAutomationTypes
+        $obs = @(Get-Process -Name obs64 -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match 'Crash Detected|Error' })
+        if (-not $obs.Count) { return }
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($obs[0].MainWindowHandle)
+        $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Run in Normal Mode')
+        $button = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        if ($button) {
+            $invoke = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $invoke.Invoke()
+            Log 'Dismissed OBS crash recovery with Run in Normal Mode.'
+        }
+    } catch { Log ('WARNING: could not dismiss OBS crash recovery: ' + $_.Exception.Message) }
+}
+
 function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
     if ($NoTools) { Log 'Companion tool launching disabled.'; return }
     $names = Get-RaxxlaPresetTools $Name
@@ -226,10 +290,12 @@ function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
         }
 
         $procName = [IO.Path]::GetFileNameWithoutExtension($path)
+        Test-RaxxlaUnhealthyProcess $procName | Out-Null
         if (Get-Process -Name $procName -ErrorAction SilentlyContinue) {
             Log ($toolName + ' already running; skipped.')
             continue
         }
+        if ($toolName -eq 'OBS') { Initialize-ObsSettings }
 
         try {
             if ($type -eq 'app') {
@@ -242,6 +308,10 @@ function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
                 $p = Start-Process -FilePath $path -PassThru
             }
             if ($p) { Log ('Started ' + $toolName + ' pid=' + $p.Id) } else { Log ('Started ' + $toolName + ' (pid unknown)') }
+            if ($toolName -eq 'OBS') {
+                Start-Sleep -Seconds 4
+                Invoke-ObsCrashRecovery
+            }
         } catch { Log ('WARNING: failed to start ' + $toolName + ': ' + $_.Exception.Message) }
     }
 }
@@ -283,6 +353,8 @@ function Show-RaxxlaUpdatesForm {
     $form.MaximizeBox = $false
     $form.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
     $form.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $iconPath = Join-Path $base 'Raxxla.ico'
+    if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
     $font = New-Object System.Drawing.Font('Consolas', 10)
 
     $note = New-Object System.Windows.Forms.Label
@@ -330,6 +402,8 @@ function Show-RaxxlaGui {
     $form.MaximizeBox = $false
     $form.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
     $form.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $iconPath = Join-Path $base 'Raxxla.ico'
+    if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
     $font = New-Object System.Drawing.Font('Consolas', 11)
 
     $y = 24
@@ -415,7 +489,7 @@ function Show-RaxxlaGui {
     $status = New-Object System.Windows.Forms.Label
     $status.Left=20; $status.Top=$y; $status.Width=460; $status.Height=50; $status.Font=$font
     $ready = @($config.accounts | Where-Object { $_.edmc_profile -and (Test-Path -LiteralPath $_.edmc_profile) }).Count
-    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nPreset chooses companion tools. Custom uses the checked list.`nSAVE EDMC PROFILE snapshots the selected account's current EDMC state."
+    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nPreset chooses companion tools. Custom uses the checked list.`nSHORTCUTS recreates both desktop icons. SAVE EDMC PROFILE snapshots the selected account."
     $form.Controls.Add($status)
     $y += 62
 
@@ -438,6 +512,11 @@ function Show-RaxxlaGui {
     $update.Text='UPDATES'; $update.Left=190; $update.Top=$y; $update.Width=120; $update.Height=36; $update.Font=$font
     $update.add_Click({ $script:GuiResult='updates'; $form.Close() })
     $form.Controls.Add($update)
+
+    $shortcuts = New-Object System.Windows.Forms.Button
+    $shortcuts.Text='SHORTCUTS'; $shortcuts.Left=320; $shortcuts.Top=$y; $shortcuts.Width=180; $shortcuts.Height=36; $shortcuts.Font=$font
+    $shortcuts.add_Click({ $script:GuiResult='shortcuts'; $form.Close() })
+    $form.Controls.Add($shortcuts)
 
     $cancel = New-Object System.Windows.Forms.Button
     $cancel.Text='CANCEL'; $cancel.Left=320; $cancel.Top=($y + 44); $cancel.Width=80; $cancel.Height=36; $cancel.Font=$font
@@ -471,6 +550,8 @@ function Show-RaxxlaAccountPicker([object]$Config) {
     $form.TopMost = $true
     $form.BackColor = [System.Drawing.Color]::FromArgb(8, 16, 20)
     $form.ForeColor = [System.Drawing.Color]::FromArgb(57, 255, 20)
+    $iconPath = Join-Path $base 'Raxxla.ico'
+    if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
     $font = New-Object System.Drawing.Font('Consolas', 11)
 
     $label = New-Object System.Windows.Forms.Label
@@ -561,6 +642,22 @@ if ($Gui) {
     if ($script:GuiResult -eq 'cancel') { return }
     if ($script:GuiResult -eq 'update') { Invoke-EdUpUpdate; return }
     if ($script:GuiResult -eq 'updates') { Show-RaxxlaUpdatesForm; return }
+    if ($script:GuiResult -eq 'shortcuts') {
+        $setupScript = Join-Path $base 'Setup-Raxxla.ps1'
+        try {
+            if (Test-Path -LiteralPath $setupScript) {
+                & $setupScript -InstallDir $base -ShortcutsOnly
+                [void][Windows.Forms.MessageBox]::Show('Desktop shortcuts recreated:`nRaxxla`nRaxxla Quick Launch', 'Raxxla shortcuts')
+                Log 'Recreated desktop shortcuts from GUI.'
+            } else {
+                [void][Windows.Forms.MessageBox]::Show('Setup-Raxxla.ps1 was not found.', 'Raxxla shortcuts')
+            }
+        } catch {
+            Log ('ERROR: shortcut creation failed: ' + $_.Exception.Message)
+            [void][Windows.Forms.MessageBox]::Show(('Could not create shortcuts: ' + $_.Exception.Message), 'Raxxla shortcuts')
+        }
+        return
+    }
     if ($script:GuiResult -eq 'saveprofile') {
         Initialize-RaxxlaProfiles $config
         $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)

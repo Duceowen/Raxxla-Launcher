@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.0.3
+
+- Both desktop shortcuts now launch through a hidden wrapper, so no black PowerShell console appears.
+- Added a green Raxxla icon to the shortcuts and all launcher windows.
+- Companion tools (OBS, EDMC, Command Center) are no longer force-started by the core game path. Only tools selected in the GUI preset are started.
+- OBS stuck on an Error/Crash window is closed and relaunched with the replay buffer; the crash-recovery dialog is answered automatically with "Run in Normal Mode".
+- Leftover MinEdLauncher windows are closed once the game is running.
+- Added a visible **SHORTCUTS** button to the GUI to recreate both desktop shortcuts.
+- The install folder hides helper scripts so only the obvious entry points are shown.
+
 ## v2.0.2
 
 - Fixed fresh installs failing with "Variant marker missing" by generating `state.json` during setup.

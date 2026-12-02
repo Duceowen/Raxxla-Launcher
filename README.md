@@ -15,12 +15,12 @@ Install location:
 %LOCALAPPDATA%\Raxxla-Full
 ```
 
-Desktop shortcuts:
+Desktop shortcuts (both use the green Raxxla icon and open with no console window):
 
-- `Raxxla` — opens the full GUI
-- `Raxxla Quick Launch` — hidden auto-detect launch
+- `Raxxla` - opens the full GUI
+- `Raxxla Quick Launch` - silent Minimal launch with no updates
 
-If shortcuts are missing later, double-click `Create-Shortcuts.cmd`. It recreates both desktop shortcuts without reinstalling.
+If shortcuts are missing later, double-click `Create-Shortcuts.cmd`, or open the GUI and click **SHORTCUTS**. Helper scripts are hidden in the install folder to keep it tidy; use the shortcuts or `.cmd` files to run Raxxla.
 
 No administrator rights are required.
 
@@ -35,8 +35,9 @@ The Raxxla GUI includes:
 - 1–4 instances
 - Companion presets
 - Custom companion tool selection
-- ED-UP update
+- ED-UP update center
 - EDMC profile save/switch
+- SHORTCUTS - recreate both desktop shortcuts
 
 If Elite is already running, Raxxla asks which EDMC profile to load,
 swaps it safely, and restores the main profile when Elite exits.
@@ -47,7 +48,7 @@ swaps it safely, and restores the main profile when Elite exits.
 - Core — EDMC
 - Exploration — EDMC, Observatory, SrvSurvey, EDJP, EDOMH
 - SRV — EDMC, SrvSurvey, EDOMH
-- VR — EDMC, OpenKneeboard
+- VR - EDMC, OpenKneeboard, OBS (replay buffer)
 - EDCoPilot — EDCoPilot
 - Research — Inara, EDSM, EDTools, Raven Colonial, EDJP, EDOMH
 - Custom — checked tools

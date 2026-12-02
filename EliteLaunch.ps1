@@ -376,75 +376,10 @@ try{
         . (Join-Path $base 'Set-ModernOverlayStandalone.ps1')
         Set-ModernOverlayStandalone -Enabled ($enableModernOverlayStandaloneForVr -and $vr) -Logger { param($s) Log $s }
     }catch{Log ('WARNING: could not set Modern Overlay standalone_mode: '+$_.Exception.Message)}
-    # Start OBS minimized with the replay buffer running (non-fatal).
-    # If this session starts OBS, also spawn a hidden watcher that closes it after Elite exits.
-    try{
-        $obsExe='C:\Program Files (x86)\Steam\steamapps\common\OBS Studio\bin\64bit\obs64.exe'
-        $watcherPath=Join-Path $base 'CloseObsWhenEliteExits.ps1'
-        $psExe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        if(Get-Process obs64 -ErrorAction SilentlyContinue){
-            Log 'OBS already running; leaving it as is.'
-            if(Test-Path -LiteralPath $watcherPath){
-                $watcherArgs='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+$watcherPath+'" -ObsPid 0'
-                Start-Process -FilePath $psExe -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null
-                Log 'Spawned hidden watcher; it will close leftover owned OBS from obs-owned.json if that pid is still ours.'
-            }else{Log ('WARNING: OBS close watcher missing: '+$watcherPath)}
-        }
-        elseif(Test-Path -LiteralPath $obsExe){
-            Log 'Starting OBS with replay buffer (minimized to tray).'
-            # OBS isn't running here, so turn off its exit confirmation so the auto-close isn't blocked.
-            try{ $ui=Join-Path $env:APPDATA 'obs-studio\user.ini'; if(Test-Path -LiteralPath $ui){ $t=Get-Content -LiteralPath $ui -Raw; if($t -match 'ConfirmOnExit=true'){ Set-Content -LiteralPath $ui -Value ($t -replace 'ConfirmOnExit=true','ConfirmOnExit=false') -NoNewline -Encoding UTF8; Log 'Turned off OBS ConfirmOnExit.' } } }catch{ Log ('WARNING: could not update OBS ConfirmOnExit: '+$_.Exception.Message) }
-            # Keep OBS's WebSocket password matching the one saved in EDMC's PvP Bot settings (OBS isn't running yet, so this sticks).
-            try{ $wsj=Join-Path $env:APPDATA 'obs-studio\plugin_config\obs-websocket\config.json'; $toml=Join-Path $env:LOCALAPPDATA 'EDMarketConnector\config.toml'; if((Test-Path -LiteralPath $wsj) -and (Test-Path -LiteralPath $toml)){ $pl=(Get-Content -LiteralPath $toml | Where-Object { $_ -match 'edmc_pvp_bot\.obs\.password|obs\.password' } | Select-Object -First 1); if($pl -and $pl -match '=\s*"(.+)"'){ $want=$Matches[1]; $ws=Get-Content -LiteralPath $wsj -Raw | ConvertFrom-Json; if($ws.server_password -cne $want){ Copy-Item -LiteralPath $wsj -Destination ($wsj+'.prev') -Force; $ws.server_password=$want; [IO.File]::WriteAllText($wsj,($ws | ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding($false))); Log 'Synced OBS WebSocket password to the PvP Bot setting.' } } } }catch{ Log ('WARNING: OBS WebSocket password sync failed: '+$_.Exception.Message) }
-            # SteamVR already running means a VR session: use the 16:9 profile and scenes; otherwise the ultrawide ones. Named every time so OBS never sticks on the wrong one.
-            if(Get-Process vrserver,vrmonitor -ErrorAction SilentlyContinue){ $obsProfile='Elite VR 16x9'; $obsColl='Elite VR' }else{ $obsProfile='Untitled'; $obsColl='Untitled' }
-            Log ('OBS profile: '+$obsProfile+', scenes: '+$obsColl)
-            $obsProc=Start-Process -FilePath $obsExe -ArgumentList '--startreplaybuffer','--minimize-to-tray','--disable-shutdown-check','--profile',('"'+$obsProfile+'"'),'--collection',('"'+$obsColl+'"') -WorkingDirectory (Split-Path $obsExe) -PassThru
-            if($obsProc){
-                Log ('Started OBS pid='+$obsProc.Id)
-                try{
-                    $obsProc.Refresh()
-                    $owned=@{pid=$obsProc.Id; processName='obs64'; startTicks=$obsProc.StartTime.Ticks; startTime=$obsProc.StartTime.ToString('o'); source='EliteLaunch'}
-                    [IO.File]::WriteAllText((Join-Path $base 'obs-owned.json'),($owned|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
-                    Log ('Wrote obs-owned.json for pid='+$obsProc.Id)
-                }catch{Log ('WARNING: could not write obs-owned.json: '+$_.Exception.Message)}
-                if(Test-Path -LiteralPath $watcherPath){
-                    $watcherArgs='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+$watcherPath+'" -ObsPid '+$obsProc.Id
-                    Start-Process -FilePath $psExe -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null
-                    Log 'Spawned hidden watcher to close OBS when Elite exits.'
-                }else{Log ('WARNING: OBS close watcher missing: '+$watcherPath)}
-            }else{Log 'WARNING: OBS Start-Process returned no process object.'}
-        }else{Log ('WARNING: OBS not found at '+$obsExe)}
-    }catch{Log ('WARNING: OBS start failed: '+$_.Exception.Message)}
-    # Memory watcher start removed 2026-11-15 so it does not run during play. EliteMemWatch.ps1 is still in this folder if needed later.
-    # Start the dashboard stack for this session (non-fatal). HWiNFO is handled
-    # by the elevated "Sidewinder HWiNFO Autostart" scheduled task, so it is not
-    # started here. EDMC and Command Center are closed by the hidden watcher.
-    try {
-        $sessionPids = @()
-        $sessionApps = @(
-            @{ Name='EDMC'; Exe='C:\Program Files (x86)\EDMarketConnector\EDMarketConnector.exe'; Proc='EDMarketConnector' },
-            @{ Name='Command Center'; Exe=(Join-Path $env:USERPROFILE 'Documents\Sidewinder Command Center\sidewinder-command-center.exe'); Proc='sidewinder-command-center' }
-        )
-        foreach ($app in $sessionApps) {
-            $existing = @(Get-Process -Name $app.Proc -ErrorAction SilentlyContinue)
-            if ($existing.Count) {
-                Log ($app.Name + ' already running; leaving it as is.')
-            } elseif (Test-Path -LiteralPath $app.Exe) {
-                $proc = Start-Process -FilePath $app.Exe -WorkingDirectory (Split-Path -Parent $app.Exe) -PassThru
-                if ($proc) { $sessionPids += $proc.Id; Log ('Started ' + $app.Name + ' pid=' + $proc.Id) }
-            } else { Log ('WARNING: ' + $app.Name + ' not found at ' + $app.Exe) }
-        }
-        if ($sessionPids.Count) {
-            $watcherPath = Join-Path $base 'CloseSidewinderWhenEliteExits.ps1'
-            if (Test-Path -LiteralPath $watcherPath) {
-                $psExeLocal=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-                $watcherArgs='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watcherPath + '" -Pids ' + ($sessionPids -join ',')
-                Start-Process -FilePath $psExeLocal -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null
-                Log ('Spawned hidden watcher for session pids: ' + ($sessionPids -join ','))
-            }
-        }
-    } catch { Log ('WARNING: dashboard session start failed: ' + $_.Exception.Message) }
+    # Companion apps (OBS, EDMC, Command Center) are no longer started here.
+    # RaxxlaLauncher starts only the ones selected in the GUI preset, so a
+    # quiet launch shows no console windows and no unrequested GUI windows.
+    Log 'Companion tools are managed by RaxxlaLauncher (preset selection).'
     Assert-GameClosed
     if($PrepareOnly){Log 'PREPARE ONLY: bindings and TARGET prepared; caller must launch the game command.';return}
     Log ('Launching existing Steam route: '+$config.GameTarget+' '+$config.GameArguments)
@@ -456,6 +391,19 @@ try{
         Start-Sleep -Seconds 1
     }
     if((Get-Date) -ge $deadline){Log 'WARNING: no game/launcher process observed within 90 seconds. Check Steam.'}
+    # MinEdLauncher is only a wrapper. Close its leftover window once the game
+    # process is up so no extra black box stays on the desktop.
+    try{
+        $gameUp=Get-Process EliteDangerous64 -ErrorAction SilentlyContinue
+        if($gameUp){
+            foreach($p in @(Get-Process MinEdLauncher -ErrorAction SilentlyContinue)){
+                try{[void]$p.CloseMainWindow()}catch{}
+                Start-Sleep -Milliseconds 500
+                if(-not $p.HasExited){try{$p.Kill()}catch{}}
+                Log ('Closed leftover MinEdLauncher pid='+$p.Id)
+            }
+        }
+    }catch{Log ('WARNING: MinEdLauncher cleanup failed: '+$_.Exception.Message)}
 }catch{
     Log ('ERROR: '+$_.Exception.Message)
     Write-Error -Message $_.Exception.Message -ErrorAction Continue

@@ -29,24 +29,53 @@ function Get-GameDir {
 
 function New-RaxxlaShortcuts {
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $ws = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    $vbs = Join-Path $InstallDir 'Launch-Raxxla.vbs'
+    $icon = Join-Path $InstallDir 'Raxxla.ico'
     $desktop = [Environment]::GetFolderPath('Desktop')
     $w = New-Object -ComObject WScript.Shell
 
+    # The VBScript wrapper runs PowerShell with no console window. If it is
+    # missing, fall back to a plain hidden PowerShell call.
+    if (Test-PathSafe $vbs) {
+        $target = $ws
+        $prefix = '"' + $vbs + '" '
+    } else {
+        $target = $ps
+        $prefix = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" '
+    }
+
     $s = $w.CreateShortcut((Join-Path $desktop 'Raxxla.lnk'))
-    $s.TargetPath = $ps
-    $s.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" -Gui'
+    $s.TargetPath = $target
+    $s.Arguments = $prefix + '-Gui'
     $s.WorkingDirectory = $InstallDir
-    $s.Description = 'Raxxla Launcher'
+    $s.Description = 'Raxxla Launcher - full control panel'
+    if (Test-PathSafe $icon) { $s.IconLocation = $icon + ',0' }
     $s.Save()
 
     $q = $w.CreateShortcut((Join-Path $desktop 'Raxxla Quick Launch.lnk'))
-    $q.TargetPath = $ps
-    $q.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" -Mode Auto -View Auto -Store Steam -Instances 1 -Preset Minimal -NoUpdate'
+    $q.TargetPath = $target
+    $q.Arguments = $prefix + '-Mode Auto -View Auto -Store Steam -Instances 1 -Preset Minimal -NoUpdate'
     $q.WorkingDirectory = $InstallDir
-    $q.Description = 'Raxxla Quick Launch'
+    $q.Description = 'Raxxla Quick Launch - silent minimal launch'
+    if (Test-PathSafe $icon) { $q.IconLocation = $icon + ',0' }
     $q.Save()
 
-    Write-Host 'Desktop shortcuts created.'
+    Write-Host 'Desktop shortcuts created (Raxxla, Raxxla Quick Launch).'
+}
+
+function Set-RaxxlaFolderClean {
+    # Keep only the obvious entry points visible in the install folder.
+    # Helper scripts stay in place (and keep working) but are hidden so the
+    # folder reads as a simple app rather than a pile of scripts.
+    $keep = @('START HERE.txt','README.md','Install-Raxxla.cmd','Create-Shortcuts.cmd','Raxxla.cmd')
+    Get-ChildItem -LiteralPath $InstallDir -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($keep -notcontains $_.Name) {
+            try { $_.Attributes = $_.Attributes -bor [IO.FileAttributes]::Hidden } catch {}
+        } else {
+            try { $_.Attributes = $_.Attributes -band (-bnot [IO.FileAttributes]::Hidden) } catch {}
+        }
+    }
 }
 
 if ($ShortcutsOnly) {
@@ -55,7 +84,7 @@ if ($ShortcutsOnly) {
 }
 
 Write-Host 'Installing Raxxla Launcher...'
-Get-ChildItem -LiteralPath $source -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.ps1','.cmd','.md','.txt','.json' -and $_.Name -notmatch '^RaxxlaConfig.json$|^config.json$' } | ForEach-Object {
+Get-ChildItem -LiteralPath $source -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.ps1','.cmd','.vbs','.ico','.md','.txt','.json' -and $_.Name -notmatch '^RaxxlaConfig.json$|^config.json$' } | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $InstallDir $_.Name) -Force
 }
 Get-ChildItem -LiteralPath (Join-Path $source 'tools') -File -ErrorAction SilentlyContinue | ForEach-Object {
@@ -187,6 +216,7 @@ $state = [ordered]@{
 }
 $state | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $InstallDir 'state.json') -Encoding UTF8
 
+Set-RaxxlaFolderClean
 Write-Host ('Installed to ' + $InstallDir)
 
 if (-not $NoShortcuts) { New-RaxxlaShortcuts }
