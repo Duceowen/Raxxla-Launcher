@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.5
+
+- MinEdLauncher cleanup now waits for the actual game process before closing the wrapper window.
+
 ## v2.0.4
 
 - Fixed the shortcut confirmation dialog showing literal escape characters instead of plain text.
