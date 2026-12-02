@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
     [string[]]$PluginRoots = @(),
+    [string]$ConfigPath = (Join-Path $env:LOCALAPPDATA 'Raxxla-Full\RaxxlaConfig.json'),
+    [string[]]$Only = @(),
     [string]$EdupExe = (Join-Path $env:LOCALAPPDATA 'EDUP\launcher\ed-up-launcher.exe'),
     [string]$MinEdExe = 'D:\SteamLibrary\steamapps\common\Elite Dangerous\MinEdLauncher.exe',
     [switch]$SkipEdup,
@@ -24,6 +26,8 @@ $headers = @{ 'User-Agent' = 'Raxxla-EDMC-Updater' }
 $token = $env:GITHUB_TOKEN
 if ($token) { $headers.Authorization = 'Bearer ' + $token }
 
+function Should-Check([string]$Name) { if (-not $Only.Count) { return $true }; return ($Only -contains $Name) }
+
 function Normalize-Version([string]$v) {
     if (-not $v) { return '' }
     $m = [regex]::Match([string]$v, '(\d+\.\d+(?:\.\d+)*)')
@@ -34,14 +38,20 @@ function Normalize-Version([string]$v) {
 function Get-LatestRelease([string]$ownerRepo) {
     try {
         $r = Invoke-RestMethod -Uri ('https://api.github.com/repos/' + $ownerRepo + '/releases/latest') -Headers $headers -TimeoutSec 20
-        $zip = @($r.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1)
+        $assets = @($r.assets | Where-Object { $_.state -eq 'uploaded' -and $_.name -match '\.(zip|exe|msi)$' })
+        $asset = @($assets | Where-Object { $_.digest -match '^sha256:' } | Select-Object -First 1)
+        if (-not $asset.Count) { $asset = @($assets | Select-Object -First 1) }
+        $digest = if ($asset.Count) { ([string]$asset[0].digest -replace '^sha256:', '').ToUpperInvariant() } else { '' }
         return [pscustomobject]@{
             Tag = [string]$r.tag_name
-            Zip = if ($zip.Count) { [string]$zip[0].browser_download_url } else { '' }
+            Zip = if ($asset.Count) { [string]$asset[0].browser_download_url } else { '' }
+            AssetName = if ($asset.Count) { [string]$asset[0].name } else { '' }
+            Digest = $digest
+            HasDigest = ($digest.Length -eq 64)
             Error = ''
         }
     } catch {
-        return [pscustomobject]@{ Tag = ''; Zip = ''; Error = $_.Exception.Message }
+        return [pscustomobject]@{ Tag = ''; Zip = ''; AssetName = ''; Digest = ''; HasDigest = $false; Error = $_.Exception.Message }
     }
 }
 
@@ -97,7 +107,7 @@ function Detect-Repo([string]$dir) {
 Log 'BEGIN preflight update check'
 $updates = @()
 
-if (-not $SkipEdup -and (Test-Path -LiteralPath $EdupExe)) {
+if (-not $SkipEdup -and (Should-Check 'ED-UP') -and (Test-Path -LiteralPath $EdupExe)) {
     try {
         $out = (& $EdupExe --channel rc --check-update 2>&1 | Out-String).Trim()
         Log ('ED-UP: ' + ($out -replace "`r?`n", ' | '))
@@ -105,7 +115,7 @@ if (-not $SkipEdup -and (Test-Path -LiteralPath $EdupExe)) {
     } catch { Log ('ED-UP check failed: ' + $_.Exception.Message) }
 }
 
-if (-not $SkipPlugins) {
+if (-not $SkipPlugins -and (Should-Check 'EDMC plugins')) {
     if (-not $PluginRoots.Count) { $PluginRoots = @((Join-Path $env:LOCALAPPDATA 'EDMarketConnector\plugins')) }
     foreach ($root in $PluginRoots) {
         if (-not (Test-Path -LiteralPath $root)) { continue }
@@ -118,20 +128,21 @@ if (-not $SkipPlugins) {
             $local = Get-LocalPluginVersion $dir.FullName
             $remote = Normalize-Version $latest.Tag
             $localNorm = Normalize-Version $local
+            $hashNote = if ($latest.HasDigest) { 'SHA256 available' } else { 'NO SHA256 - check only' }
             if ($localNorm -and $localNorm -eq $remote) {
                 Log ('  ' + $dir.Name + ': up to date (' + $remote + ')')
             } elseif (-not $localNorm -or $localNorm -notmatch '\d') {
-                Log ('  ' + $dir.Name + ': latest ' + $remote + ' (local version unknown)')
+                Log ('  ' + $dir.Name + ': latest ' + $remote + ' (local version unknown; ' + $hashNote + ')')
                 $updates += ($dir.Name + ' [' + $root + ']')
             } else {
-                Log ('  ' + $dir.Name + ': ' + $localNorm + ' -> ' + $remote)
+                Log ('  ' + $dir.Name + ': ' + $localNorm + ' -> ' + $remote + ' (' + $hashNote + ')')
                 $updates += ($dir.Name + ' [' + $root + ']')
             }
         }
     }
 }
 
-if (Test-Path -LiteralPath $MinEdExe) {
+if ((Should-Check 'Companion apps') -and (Test-Path -LiteralPath $MinEdExe)) {
     try {
         $local = (Get-Item -LiteralPath $MinEdExe).VersionInfo.ProductVersion
         $latest = Get-LatestRelease 'rfvgyhn/min-ed-launcher'
@@ -144,7 +155,7 @@ if (Test-Path -LiteralPath $MinEdExe) {
 }
 
 $edhmUiUpdater = Join-Path $appRoot 'Update-EDHMUI.ps1'
-if (Test-Path -LiteralPath $edhmUiUpdater) {
+if ((Should-Check 'EDHM UI') -and (Test-Path -LiteralPath $edhmUiUpdater)) {
     try {
         $edhmUiLog = Join-Path $logDir ('edhm-ui-update-' + (Get-Date -Format 'yyyyMMdd') + '.log')
         $beforeCount = if (Test-Path -LiteralPath $edhmUiLog) { @(Get-Content -LiteralPath $edhmUiLog).Count } else { 0 }
@@ -162,7 +173,7 @@ if (Test-Path -LiteralPath $edhmUiUpdater) {
 }
 
 $edhmUpdater = Join-Path $appRoot 'Update-EDHM2DMigoto.ps1'
-if (Test-Path -LiteralPath $edhmUpdater) {
+if ((Should-Check 'EDHM 2DMigoto') -and (Test-Path -LiteralPath $edhmUpdater)) {
     try {
         $edhmLog = Join-Path $logDir ('edhm2dmigoto-update-' + (Get-Date -Format 'yyyyMMdd') + '.log')
         $beforeCount = if (Test-Path -LiteralPath $edhmLog) { @(Get-Content -LiteralPath $edhmLog).Count } else { 0 }
@@ -177,6 +188,31 @@ if (Test-Path -LiteralPath $edhmUpdater) {
             Log 'EDHM_2DMigoto: up to date'
         }
     } catch { Log ('EDHM_2DMigoto check failed: ' + $_.Exception.Message) }
+}
+
+if ((Should-Check 'Companion apps') -and (Test-Path -LiteralPath $ConfigPath)) {
+    try {
+        $cfg = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+        foreach ($tool in @($cfg.tools)) {
+            $repo = [string]$tool.repo
+            $path = [string]$tool.path
+            if (-not $repo -or -not $path) { continue }
+            if ($tool.name -in @('EDMC','EDHM','EDHM 2DMigoto')) { continue }
+            if ($path -like 'shell:*' -or -not (Test-Path -LiteralPath $path)) { continue }
+            $latest = Get-LatestRelease $repo
+            if ($latest.Error -or -not $latest.Tag) { continue }
+            $local = (Get-Item -LiteralPath $path).VersionInfo.ProductVersion
+            $remote = Normalize-Version $latest.Tag
+            $localNorm = Normalize-Version $local
+            $hashNote = if ($latest.HasDigest) { 'SHA256 available' } else { 'NO SHA256 - check only' }
+            if ($remote -and $localNorm -and $remote -ne $localNorm) {
+                Log ($tool.name + ': ' + $local + ' -> ' + $remote + ' (' + $hashNote + ')')
+                $updates += ($tool.name + ' [' + $latest.Zip + ']')
+            } else {
+                Log ($tool.name + ': up to date (' + $local + ')')
+            }
+        }
+    } catch { Log ('Companion app check failed: ' + $_.Exception.Message) }
 }
 
 $status = [pscustomobject]@{

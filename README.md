@@ -57,10 +57,24 @@ Installing optional tools is opt-in.
 
 ## Updates
 
-`auto_update_companions` in `RaxxlaConfig.json` defaults to `false`.
+Use the **UPDATES** button in the Raxxla GUI. It offers:
 
-ED-UP checks can be run from the GUI. EDHM UI and EDHM 2DMigoto auto-updates
-are disabled by default; when enabled they verify SHA256 and create backups.
+- ED-UP
+- EDMC plugins
+- EDHM UI
+- EDHM 2DMigoto runtime
+- Companion apps used at launch
+
+`update_policy` in `RaxxlaConfig.json` controls launch-time behavior:
+
+- `off` — no checks or updates
+- `check` — check only and report
+- `auto` — apply safe updates before launch
+
+Auto-apply is opt-in. Only tools with verified hash-checked updaters are applied
+automatically. EDMC plugins and third-party companion apps are check-only with
+download links when no safe updater exists. EDHM 2DMigoto is an update-only
+runtime component for EDHM, not a companion app to launch.
 
 ## Privacy
 

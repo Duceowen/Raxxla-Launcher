@@ -86,16 +86,16 @@ $journalDir = Join-Path $env:USERPROFILE 'Saved Games\Frontier Developments\Elit
 $edmcRoot = Join-Path $env:LOCALAPPDATA 'EDMarketConnector'
 
 $tools = @(
-    @{ name='EDMC'; type='exe'; path=$edmc; args=''; workdir=''; url='https://github.com/EDCD/EDMarketConnector' }
-    @{ name='Observatory'; type='exe'; path=$observatory; args=''; workdir=''; url='https://observatory.xjph.net/' }
-    @{ name='SrvSurvey'; type='app'; path=$srvSurvey; args=''; workdir=''; url='' }
-    @{ name='EDHM'; type='exe'; path=$edhmUi; args=''; workdir=$(if($edhmUi){Split-Path -Parent $edhmUi}else{''}); url='https://github.com/BlueMystical/EDHM_UI' }
+    @{ name='EDMC'; type='exe'; path=$edmc; args=''; workdir=''; url='https://github.com/EDCD/EDMarketConnector'; repo='EDCD/EDMarketConnector' }
+    @{ name='Observatory'; type='exe'; path=$observatory; args=''; workdir=''; url='https://observatory.xjph.net/'; repo='Xjph/ObservatoryCore' }
+    @{ name='SrvSurvey'; type='app'; path=$srvSurvey; args=''; workdir=''; url='https://github.com/njthomson/SrvSurvey'; repo='njthomson/SrvSurvey' }
+    @{ name='EDHM'; type='exe'; path=$edhmUi; args=''; workdir=$(if($edhmUi){Split-Path -Parent $edhmUi}else{''}); url='https://github.com/BlueMystical/EDHM_UI'; repo='BlueMystical/EDHM_UI' }
     @{ name='EDHM 2DMigoto'; type='update'; path=$(if($edhmGameDir){Join-Path $edhmGameDir 'd3d11_edhm.dll'}else{''}); args=''; workdir=''; url='https://github.com/Fenris159/EDHM_2DMigoto' }
     @{ name='EDJP'; type='exe'; path=''; args=''; workdir=''; url='https://edjp.colacube.net/' }
-    @{ name='EDOMH'; type='exe'; path=''; args=''; workdir=''; url='https://edomh.nl/' }
+    @{ name='EDOMH'; type='exe'; path=''; args=''; workdir=''; url='https://edomh.nl/'; repo='jixxed/ed-odyssey-materials-helper' }
     @{ name='EDCoPilot'; type='exe'; path=$edCopilot; args=''; workdir=''; url='https://www.razzafrag.com/' }
-    @{ name='OpenKneeboard'; type='exe'; path=$openKb; args=''; workdir=''; url='https://openkneeboard.com/' }
-    @{ name='OBS'; type='exe'; path=$obs; args=''; workdir=''; url='https://obsproject.com/' }
+    @{ name='OpenKneeboard'; type='exe'; path=$openKb; args=''; workdir=''; url='https://openkneeboard.com/'; repo='OpenKneeboard/OpenKneeboard' }
+    @{ name='OBS'; type='exe'; path=$obs; args='--startreplaybuffer --minimize-to-tray --disable-shutdown-check'; workdir=$(if($obs){Split-Path -Parent $obs}else{''}); url='https://obsproject.com/'; repo='obsproject/obs-studio' }
     @{ name='Inara'; type='url'; path=''; args=''; url='https://inara.cz/' }
     @{ name='EDSM'; type='url'; path=''; args=''; url='https://www.edsm.net/' }
     @{ name='EDTools'; type='url'; path=''; args=''; url='https://edtools.cc/' }
@@ -117,6 +117,7 @@ $raxxlaConfig = [ordered]@{
         firefox_exe = $firefox
         edhm_ui_dir = $(if($edhmUi){Split-Path -Parent $edhmUi}else{''})
         auto_update_companions = $false
+        update_policy = 'off'
         default_preset = 'Minimal'
         launcher_exe = $launcher
         launcher_args = $(if($launcher -like '*MinEdLauncher.exe*'){'/edo /autorun /autoquit'}else{''})
@@ -129,9 +130,8 @@ $raxxlaConfig = [ordered]@{
         Core = @('EDMC')
         Exploration = @('EDMC','Observatory','SrvSurvey','EDJP','EDOMH')
         SRV = @('EDMC','SrvSurvey','EDOMH')
-        VR = @('EDMC','OpenKneeboard')
+        VR = @('EDMC','OpenKneeboard','OBS')
         EDCoPilot = @('EDCoPilot')
-        Research = @('Inara','EDSM','EDTools','Raven Colonial','EDJP','EDOMH')
         Custom = @()
     }
     accounts = @(
@@ -166,6 +166,26 @@ $launchConfig.GameTarget = $steamExe
 $launchConfig.GameArguments = '-gameidlaunch 359320'
 $launchConfig.GameWorkingDirectory = $steam
 $launchConfig | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $InstallDir 'config.json') -Encoding UTF8
+
+$lastInstalled = 'Sticks'
+if (Test-PathSafe $launchConfig.LiveBindings) {
+    try {
+        [xml]$liveDoc = Get-Content -LiteralPath $launchConfig.LiveBindings -Raw
+        $hasPad = $false
+        foreach ($attribute in $liveDoc.SelectNodes('.//@*')) {
+            if ($attribute.Name -ieq 'Device' -and $attribute.Value -match '^(?:GamePad$|28DE)') { $hasPad = $true; break }
+        }
+        $lastInstalled = if ($hasPad) { 'Pad' } else { 'Sticks' }
+    } catch { $lastInstalled = 'Sticks' }
+}
+$liveHash = if (Test-PathSafe $launchConfig.LiveBindings) { (Get-FileHash -LiteralPath $launchConfig.LiveBindings -Algorithm SHA256).Hash } else { '' }
+$state = [ordered]@{
+    LastInstalled = $lastInstalled
+    InstalledHash = $liveHash
+    Updated = (Get-Date -Format 'o')
+    ProtectedBlocks = @($launchConfig.VariantSpecificBlocks)
+}
+$state | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $InstallDir 'state.json') -Encoding UTF8
 
 Write-Host ('Installed to ' + $InstallDir)
 

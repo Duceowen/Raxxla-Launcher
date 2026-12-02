@@ -9,7 +9,7 @@ param(
     [ValidateSet('Steam','Epic','Frontier')][string]$Store = 'Steam',
     [string]$Account = '',
     [ValidateRange(1,4)][int]$Instances = 1,
-    [ValidateSet('Minimal','Core','Exploration','SRV','VR','EDCoPilot','Research','Custom')][string]$Preset = 'Core',
+    [ValidateSet('Minimal','Core','Exploration','SRV','VR','EDCoPilot','Custom')][string]$Preset = 'Minimal',
     [string[]]$Tools = @(),
     [switch]$NoTools
 )
@@ -156,7 +156,7 @@ function Invoke-EdUpUpdate {
     } catch { Log ('WARNING: ED-UP update failed: ' + $_.Exception.Message) }
 }
 
-function Invoke-RaxxlaPreflight {
+function Invoke-RaxxlaPreflight([switch]$Apply) {
     $preflight = [string]$config.settings.preflight_script
     if (-not $preflight -or -not (Test-Path -LiteralPath $preflight)) {
         Log 'Preflight update script not configured or missing; skipped.'
@@ -170,8 +170,9 @@ function Invoke-RaxxlaPreflight {
         if (Test-Path -LiteralPath $rp) { $roots += $rp }
     }
     try {
-        $autoApply = [bool]$settings.auto_update_companions
-        if ($autoApply) { & $preflight -PluginRoots $roots -SkipEdup -Quiet -ApplyUpdates } else { & $preflight -PluginRoots $roots -SkipEdup -Quiet }
+        $cfgPath = Join-Path $base 'RaxxlaConfig.json'
+        if ($Apply) { & $preflight -PluginRoots $roots -SkipEdup -Quiet -ApplyUpdates -ConfigPath $cfgPath }
+        else { & $preflight -PluginRoots $roots -SkipEdup -Quiet -ConfigPath $cfgPath }
         $statusFile = Join-Path (Split-Path -Parent $preflight) 'logs\update-status.json'
         if (Test-Path -LiteralPath $statusFile) {
             $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
@@ -245,6 +246,78 @@ function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
     }
 }
 
+function Invoke-UpdateCenter([string]$Mode, [string[]]$Targets) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $preflight = Join-Path $base 'tools\preflight_updates.ps1'
+    if (-not (Test-Path -LiteralPath $preflight)) { [void][Windows.Forms.MessageBox]::Show('Update checker not found.', 'Raxxla'); return }
+    $summary = @()
+    if ($Mode -eq 'apply' -and ($Targets -contains 'ED-UP')) {
+        Invoke-EdUpUpdate
+        $summary += 'ED-UP update applied if available.'
+    }
+    $otherTargets = @($Targets | Where-Object { $_ -ne 'ED-UP' })
+    if ($otherTargets.Count) {
+        $argsLine = @('-Quiet','-Only',($otherTargets -join ','),'-ConfigPath',(Join-Path $base 'RaxxlaConfig.json'))
+        if ($Mode -eq 'apply') { $argsLine += '-ApplyUpdates' }
+        & $preflight @argsLine
+        $statusFile = Join-Path $logDir 'update-status.json'
+        if (Test-Path -LiteralPath $statusFile) {
+            $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
+            if ($status.Count) { $summary += ('Updates: ' + ($status.Updates -join '; ')) } else { $summary += 'Everything checked is up to date.' }
+        }
+    }
+    [void][Windows.Forms.MessageBox]::Show(($summary -join "`n"), 'Raxxla update center')
+}
+
+function Show-RaxxlaUpdatesForm {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    $script:UpdateMode = 'check'
+    $script:UpdateTargets = @()
+
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = 'Raxxla - Updates'
+    $form.Size = New-Object System.Drawing.Size(460, 390)
+    $form.StartPosition = 'CenterScreen'
+    $form.FormBorderStyle = 'FixedDialog'
+    $form.MaximizeBox = $false
+    $form.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
+    $form.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $font = New-Object System.Drawing.Font('Consolas', 10)
+
+    $note = New-Object System.Windows.Forms.Label
+    $note.Text = "Check is safe. Apply only affects tools with verified updaters.`nEDMC plugins and third-party apps are check-only with download links."
+    $note.Left=20; $note.Top=18; $note.Width=400; $note.Height=45; $note.Font=$font
+    $form.Controls.Add($note)
+
+    $list = New-Object System.Windows.Forms.CheckedListBox
+    $list.Left=20; $list.Top=70; $list.Width=400; $list.Height=190; $list.Font=$font
+    foreach($i in @('ED-UP','EDMC plugins','EDHM UI','EDHM 2DMigoto','Companion apps')){ [void]$list.Items.Add($i) }
+    $form.Controls.Add($list)
+
+    $check = New-Object System.Windows.Forms.Button
+    $check.Text='CHECK SELECTED'; $check.Left=20; $check.Top=280; $check.Width=140; $check.Height=36; $check.Font=$font
+    $check.add_Click({
+        $script:UpdateMode='check'
+        $script:UpdateTargets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $script:UpdateTargets += [string]$list.Items[$i] } }
+        $form.Close()
+    })
+    $apply = New-Object System.Windows.Forms.Button
+    $apply.Text='APPLY SAFE UPDATES'; $apply.Left=170; $apply.Top=280; $apply.Width=180; $apply.Height=36; $apply.Font=$font
+    $apply.add_Click({
+        $script:UpdateMode='apply'
+        $script:UpdateTargets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $script:UpdateTargets += [string]$list.Items[$i] } }
+        $form.Close()
+    })
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text='CLOSE'; $cancel.Left=360; $cancel.Top=280; $cancel.Width=60; $cancel.Height=36; $cancel.Font=$font
+    $cancel.add_Click({ $script:UpdateMode='cancel'; $form.Close() })
+    $form.Controls.AddRange(@($check,$apply,$cancel))
+    [void]$form.ShowDialog()
+    $form.Dispose()
+    if ($script:UpdateMode -ne 'cancel' -and $script:UpdateTargets.Count) { Invoke-UpdateCenter $script:UpdateMode $script:UpdateTargets }
+}
+
 function Show-RaxxlaGui {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
@@ -313,7 +386,7 @@ function Show-RaxxlaGui {
 
     $toolList = New-Object System.Windows.Forms.CheckedListBox
     $toolList.Left = 135; $toolList.Top = $y; $toolList.Width = 350; $toolList.Height = 155; $toolList.Font = $font
-    foreach ($t in @($config.tools)) { [void]$toolList.Items.Add([string]$t.name) }
+    foreach ($t in @($config.tools)) { if ($t.type -notin @('url','update')) { [void]$toolList.Items.Add([string]$t.name) } }
     $form.Controls.Add($toolList)
 
     $script:UpdatingToolChecks = $false
@@ -362,8 +435,8 @@ function Show-RaxxlaGui {
     $form.Controls.Add($launch)
 
     $update = New-Object System.Windows.Forms.Button
-    $update.Text='UPDATE ED-UP'; $update.Left=190; $update.Top=$y; $update.Width=120; $update.Height=36; $update.Font=$font
-    $update.add_Click({ $script:GuiResult='update'; $form.Close() })
+    $update.Text='UPDATES'; $update.Left=190; $update.Top=$y; $update.Width=120; $update.Height=36; $update.Font=$font
+    $update.add_Click({ $script:GuiResult='updates'; $form.Close() })
     $form.Controls.Add($update)
 
     $cancel = New-Object System.Windows.Forms.Button
@@ -487,6 +560,7 @@ if ($Gui) {
     Show-RaxxlaGui
     if ($script:GuiResult -eq 'cancel') { return }
     if ($script:GuiResult -eq 'update') { Invoke-EdUpUpdate; return }
+    if ($script:GuiResult -eq 'updates') { Show-RaxxlaUpdatesForm; return }
     if ($script:GuiResult -eq 'saveprofile') {
         Initialize-RaxxlaProfiles $config
         $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
@@ -547,8 +621,12 @@ Write-Output $summary
 Log $summary
 if ($DetectOnly) { Log 'Detect only; nothing changed.'; return }
 
-if (-not $NoUpdate) { Invoke-EdUpUpdate }
-if (-not $NoUpdate) { Invoke-RaxxlaPreflight }
+if (-not $NoUpdate) {
+    $policy = [string]$config.settings.update_policy
+    if (-not $policy) { $policy = 'off' }
+    if ($policy -eq 'auto') { Invoke-EdUpUpdate; Invoke-RaxxlaPreflight -Apply }
+    elseif ($policy -eq 'check') { Invoke-RaxxlaPreflight }
+}
 
 # EDMC account isolation: full snapshot swap (config, plugins, data, logs).
 Initialize-RaxxlaProfiles $config
