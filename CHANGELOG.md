@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.9
+
+- Added `/steam` to default MinEdLauncher arguments (`/steam /edo /autorun /autoquit`) so MinEdLauncher uses Steam auth instead of defaulting to Dev platform and crashing with `NotImplementedException` in `Api.authenticate`.
+
 ## v2.0.8
 
 - Switched default launch route from `steam.exe -gameidlaunch 359320` to `MinEdLauncher.exe /edo /autorun /autoquit` when MinEdLauncher is detected, to avoid Steam "still running" stale-state reports.

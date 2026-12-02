@@ -6,7 +6,7 @@
   "TargetProfile": "D:\\Thrustmaster\\Elite soft.fcf",
   "TargetWorkingDirectory": "C:\\Program Files (x86)\\Thrustmaster\\TARGET",
   "GameTarget": "D:\\SteamLibrary\\steamapps\\common\\Elite Dangerous\\MinEdLauncher.exe",
-  "GameArguments": "/edo /autorun /autoquit",
+  "GameArguments": "/steam /edo /autorun /autoquit",
   "GameWorkingDirectory": "D:\\SteamLibrary\\steamapps\\common\\Elite Dangerous",
   "VariantSpecificBlocks": [
     "AutoBreakBuggyButton",

@@ -194,7 +194,7 @@ $launchConfig.TargetGui = $targetGui
 $launchConfig.TargetWorkingDirectory = $targetDir
 if ($launcher -like '*MinEdLauncher.exe*') {
     $launchConfig.GameTarget = $launcher
-    $launchConfig.GameArguments = '/edo /autorun /autoquit'
+    $launchConfig.GameArguments = '/steam /edo /autorun /autoquit'
     $launchConfig.GameWorkingDirectory = $gameDir
 } else {
     $launchConfig.GameTarget = $steamExe
