@@ -29,11 +29,18 @@ else {
     Log 'Game started; waiting for exit.'
     while (Get-Process EliteDangerous64 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 3 }
     Log 'Game exited.'
-    # Give Steam/launchers a moment to settle, then log any lingering game processes.
-    Start-Sleep -Seconds 5
+    # Give Steam/launchers time to settle naturally. Do not kill MinEdLauncher;
+    # killing it can poison Steam's running state.
+    $settleDeadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $settleDeadline) {
+        $lingering = @(Get-Process EliteDangerous64,EDLaunch,MinEdLauncher -ErrorAction SilentlyContinue)
+        if (-not $lingering.Count) { break }
+        Log ('Waiting for lingering game/launcher processes: ' + (($lingering | Select-Object -ExpandProperty ProcessName -Unique) -join ', '))
+        Start-Sleep -Seconds 5
+    }
     $lingering = @(Get-Process EliteDangerous64,EDLaunch,MinEdLauncher -ErrorAction SilentlyContinue)
     if ($lingering.Count) {
-        Log ('WARNING: lingering game/launcher processes after exit: ' + (($lingering | Select-Object -ExpandProperty ProcessName -Unique) -join ', '))
+        Log ('WARNING: lingering game/launcher processes after 90s: ' + (($lingering | Select-Object -ExpandProperty ProcessName -Unique) -join ', '))
     } else {
         Log 'No lingering Elite/EDLaunch/MinEdLauncher processes detected.'
     }

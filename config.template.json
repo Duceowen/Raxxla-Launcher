@@ -5,9 +5,9 @@
   "TargetGui": "C:\\Program Files (x86)\\Thrustmaster\\TARGET\\x64\\TARGETGUI.exe",
   "TargetProfile": "D:\\Thrustmaster\\Elite soft.fcf",
   "TargetWorkingDirectory": "C:\\Program Files (x86)\\Thrustmaster\\TARGET",
-  "GameTarget": "C:\\Program Files (x86)\\Steam\\steam.exe",
-  "GameArguments": "-gameidlaunch 359320",
-  "GameWorkingDirectory": "C:\\Program Files (x86)\\Steam",
+  "GameTarget": "D:\\SteamLibrary\\steamapps\\common\\Elite Dangerous\\MinEdLauncher.exe",
+  "GameArguments": "/edo /autorun /autoquit",
+  "GameWorkingDirectory": "D:\\SteamLibrary\\steamapps\\common\\Elite Dangerous",
   "VariantSpecificBlocks": [
     "AutoBreakBuggyButton",
     "BuggyCycleFireGroupNext",

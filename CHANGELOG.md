@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.8
+
+- Switched default launch route from `steam.exe -gameidlaunch 359320` to `MinEdLauncher.exe /edo /autorun /autoquit` when MinEdLauncher is detected, to avoid Steam "still running" stale-state reports.
+- Setup now writes MinEdLauncher as `GameTarget` when available; falls back to Steam gameidlaunch only when MinEdLauncher is not found.
+- Session watcher now waits up to 90s after Elite exits for `EliteDangerous64/EDLaunch/MinEdLauncher` to clear naturally before finishing, without killing MinEdLauncher.
+
 ## v2.0.7
 
 - Preserved EDMC Frontier CAPI auth (`cmdrs` / `fdev_apikeys`) across Raxxla profile switch/restore so stale profile snapshots do not overwrite fresh tokens and cause repeated EDMC verify prompts or 401 refresh loops.

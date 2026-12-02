@@ -192,9 +192,15 @@ $launchConfig.PadVariant = $padVariant
 $launchConfig.SticksVariant = $sticksVariant
 $launchConfig.TargetGui = $targetGui
 $launchConfig.TargetWorkingDirectory = $targetDir
-$launchConfig.GameTarget = $steamExe
-$launchConfig.GameArguments = '-gameidlaunch 359320'
-$launchConfig.GameWorkingDirectory = $steam
+if ($launcher -like '*MinEdLauncher.exe*') {
+    $launchConfig.GameTarget = $launcher
+    $launchConfig.GameArguments = '/edo /autorun /autoquit'
+    $launchConfig.GameWorkingDirectory = $gameDir
+} else {
+    $launchConfig.GameTarget = $steamExe
+    $launchConfig.GameArguments = '-gameidlaunch 359320'
+    $launchConfig.GameWorkingDirectory = $steam
+}
 $launchConfig | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $InstallDir 'config.json') -Encoding UTF8
 
 $lastInstalled = 'Sticks'
