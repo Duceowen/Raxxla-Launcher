@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.6
+
+- Added **EDHaptics** as an explicit optional companion tool; it no longer waits for the game to exit and no longer has an "On Exit" name.
+- Fixed the launch mutex being inherited by long-lived child processes, which caused "Another Elite launch wrapper is already running" after restarts.
+- Replaced `Get-FileHash` with a direct .NET SHA256 call so binding verification works in hidden launcher sessions.
+
 ## v2.0.5
 
 - MinEdLauncher cleanup now waits for the actual game process before closing the wrapper window.

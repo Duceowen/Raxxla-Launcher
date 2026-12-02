@@ -125,6 +125,7 @@ $tools = @(
     @{ name='EDCoPilot'; type='exe'; path=$edCopilot; args=''; workdir=''; url='https://www.razzafrag.com/' }
     @{ name='OpenKneeboard'; type='exe'; path=$openKb; args=''; workdir=''; url='https://openkneeboard.com/'; repo='OpenKneeboard/OpenKneeboard' }
     @{ name='OBS'; type='exe'; path=$obs; args='--startreplaybuffer --minimize-to-tray --disable-shutdown-check'; workdir=$(if($obs){Split-Path -Parent $obs}else{''}); url='https://obsproject.com/'; repo='obsproject/obs-studio' }
+    @{ name='EDHaptics'; type='install'; path=(Join-Path $InstallDir 'Install-EDHaptics.ps1'); args=''; workdir=''; url='https://github.com/ED-Haptics/ED-Haptics' }
     @{ name='Inara'; type='url'; path=''; args=''; url='https://inara.cz/' }
     @{ name='EDSM'; type='url'; path=''; args=''; url='https://www.edsm.net/' }
     @{ name='EDTools'; type='url'; path=''; args=''; url='https://edtools.cc/' }

@@ -270,6 +270,20 @@ function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
         $workDir = [string]$tool.workdir
         $url = [string]$tool.url
 
+        if ($type -eq 'install') {
+            if (-not (Test-Path -LiteralPath $path)) {
+                Log ('SKIP: ' + $toolName + ' installer not found: ' + $path)
+                continue
+            }
+            try {
+                & $path 2>&1 | ForEach-Object { Log ($toolName + ': ' + $_) }
+                Log ('Installed/checked ' + $toolName)
+            } catch {
+                Log ('WARNING: ' + $toolName + ' install failed: ' + $_.Exception.Message)
+            }
+            continue
+        }
+
         if ($type -eq 'url') {
             if (-not (Test-Path -LiteralPath $firefox)) { Log ('WARNING: Firefox not found for ' + $toolName); continue }
             try {

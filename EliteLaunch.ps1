@@ -284,6 +284,13 @@ function Format-DetectionAge($value){
     return ([double]$value).ToString('F1',[Globalization.CultureInfo]::InvariantCulture)
 }
 
+function Get-Sha256Hex([string]$path){
+    $sha=[System.Security.Cryptography.SHA256]::Create()
+    try{
+        $bytes=[IO.File]::ReadAllBytes($path)
+        return ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-','')
+    } finally { $sha.Dispose() }
+}
 $mutex=$null;$locked=$false
 try{
     Log ('BEGIN DryRun='+$DryRun+' DetectOnly='+$DetectOnly+' PrepareOnly='+$PrepareOnly+' Controller='+$Controller)
@@ -322,8 +329,8 @@ try{
     $padDoc=Load-Xml $paths.Pad;Assert-Variant $padDoc 'Pad'
     $sticksDoc=Load-Xml $paths.Sticks;Assert-Variant $sticksDoc 'Sticks'
     $previousSourceDoc=Load-Xml $paths[$previous]
-    $lastHash=(Get-FileHash -LiteralPath $paths[$previous] -Algorithm SHA256).Hash
-    $liveHash=(Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash
+    $lastHash=Get-Sha256Hex $paths[$previous]
+    $liveHash=Get-Sha256Hex $live
     if($lastHash -ne $liveHash){
         Archive $paths[$previous] ('master-'+$previous)
         Atomic-Copy $live $paths[$previous]
@@ -341,11 +348,11 @@ try{
     $chosenDoc=Load-Xml $paths[$chosen]
     Assert-Variant $chosenDoc $chosen
     Assert-GameClosed
-    if((Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash -ne $liveHash){throw 'Live bindings changed during sync; refusing to overwrite.'}
-    $chosenHash=(Get-FileHash -LiteralPath $paths[$chosen] -Algorithm SHA256).Hash
+    if((Get-Sha256Hex $live) -ne $liveHash){throw 'Live bindings changed during sync; refusing to overwrite.'}
+    $chosenHash=Get-Sha256Hex $paths[$chosen]
     if($chosenHash -ne $liveHash){Archive $live 'live-before-swap';Atomic-Copy $paths[$chosen] $live}
     $verify=Load-Xml $live;Assert-Variant $verify $chosen
-    if((Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash -ne $chosenHash){throw 'Installed file failed hash verification.'}
+    if((Get-Sha256Hex $live) -ne $chosenHash){throw 'Installed file failed hash verification.'}
     $stateOut=@{LastInstalled=$chosen;InstalledHash=$chosenHash;Updated=(Get-Date -Format 'o');ProtectedBlocks=$script:SyncProtectedBlocks}
     $markerTemp=Join-Path $base ('state-'+[guid]::NewGuid().ToString('N')+'.tmp')
     try{
@@ -355,6 +362,11 @@ try{
     Log ('Installed '+$chosen+'; verified SHA256='+$chosenHash+'; marker saved.')
     Write-Output ('SELECTED='+$chosen+' LIVE_SHA256='+$chosenHash)
     }
+    # Release the binding mutex before starting any long-lived child process.
+    # A child spawned while the mutex is held inherits its handle and keeps the
+    # next launch out forever.
+    if($locked -and $mutex){$mutex.ReleaseMutex();$locked=$false}
+    if($mutex){$mutex.Dispose();$mutex=$null}
     if($DryRun){Log 'DRY RUN: variant installed; TARGET and game launch skipped.';return}
     if((-not $skipBinds) -and (-not (Get-Process TARGETGUI -ErrorAction SilentlyContinue))){
         Log ('Starting TARGET profile: '+$config.TargetProfile)
@@ -418,3 +430,5 @@ try{
     if($locked -and $mutex){$mutex.ReleaseMutex()}
     if($mutex){$mutex.Dispose()}
 }
+
+

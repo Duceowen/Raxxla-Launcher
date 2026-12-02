@@ -56,6 +56,13 @@ swaps it safely, and restores the main profile when Elite exits.
 Missing optional tools are skipped and their download URL is written to the log.
 Installing optional tools is opt-in.
 
+## EDHaptics
+
+`EDHaptics` is an opt-in tool in the companion checklist. Selecting it runs
+`Install-EDHaptics.ps1`, which installs the staged haptics payload into the
+game folder immediately. It refuses to run while Elite is open and leaves
+existing files untouched. Nothing is installed on game exit.
+
 ## Updates
 
 Use the **UPDATES** button in the Raxxla GUI. It offers:
