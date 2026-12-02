@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Raxxla-Full'),
-    [switch]$NoShortcuts
+    [switch]$NoShortcuts,
+    [switch]$ShortcutsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,33 @@ function Get-GameDir {
     if ($steam) { $candidates += (Join-Path $steam 'steamapps\common\Elite Dangerous') }
     foreach($d in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)){ $candidates += (Join-Path $d.Root 'SteamLibrary\steamapps\common\Elite Dangerous') }
     return Find-FirstPath $candidates
+}
+
+function New-RaxxlaShortcuts {
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    $w = New-Object -ComObject WScript.Shell
+
+    $s = $w.CreateShortcut((Join-Path $desktop 'Raxxla.lnk'))
+    $s.TargetPath = $ps
+    $s.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" -Gui'
+    $s.WorkingDirectory = $InstallDir
+    $s.Description = 'Raxxla Launcher'
+    $s.Save()
+
+    $q = $w.CreateShortcut((Join-Path $desktop 'Raxxla Quick Launch.lnk'))
+    $q.TargetPath = $ps
+    $q.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" -Mode Auto -View Auto -Store Steam -Instances 1 -Preset Minimal -NoUpdate'
+    $q.WorkingDirectory = $InstallDir
+    $q.Description = 'Raxxla Quick Launch'
+    $q.Save()
+
+    Write-Host 'Desktop shortcuts created.'
+}
+
+if ($ShortcutsOnly) {
+    New-RaxxlaShortcuts
+    return
 }
 
 Write-Host 'Installing Raxxla Launcher...'
@@ -141,23 +169,4 @@ $launchConfig | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $
 
 Write-Host ('Installed to ' + $InstallDir)
 
-if (-not $NoShortcuts) {
-    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $desktop = [Environment]::GetFolderPath('Desktop')
-    $w = New-Object -ComObject WScript.Shell
-
-    $s = $w.CreateShortcut((Join-Path $desktop 'Raxxla.lnk'))
-    $s.TargetPath = $ps
-    $s.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" -Gui'
-    $s.WorkingDirectory = $InstallDir
-    $s.Description = 'Raxxla Launcher'
-    $s.Save()
-
-    $q = $w.CreateShortcut((Join-Path $desktop 'Raxxla Quick Launch.lnk'))
-    $q.TargetPath = $ps
-    $q.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" -Mode Auto -View Auto -Store Steam -Instances 1 -Preset Minimal -NoUpdate'
-    $q.WorkingDirectory = $InstallDir
-    $q.Description = 'Raxxla Quick Launch'
-    $q.Save()
-    Write-Host 'Desktop shortcuts created.'
-}
+if (-not $NoShortcuts) { New-RaxxlaShortcuts }

@@ -20,6 +20,8 @@ Desktop shortcuts:
 - `Raxxla` — opens the full GUI
 - `Raxxla Quick Launch` — hidden auto-detect launch
 
+If shortcuts are missing later, double-click `Create-Shortcuts.cmd`. It recreates both desktop shortcuts without reinstalling.
+
 No administrator rights are required.
 
 ## Full GUI

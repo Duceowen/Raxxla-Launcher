@@ -18,4 +18,14 @@ The Raxxla shortcut opens the full GUI with account, controls, view,
 store, instances, presets, companion tools, ED-UP update, and EDMC
 profile management.
 
+If you installed with shortcuts disabled, or they were removed later,
+double-click:
+
+    Create-Shortcuts.cmd
+
+It recreates both:
+
+    Raxxla
+    Raxxla Quick Launch
+
 Do not double-click .ps1 files. Windows opens them in Notepad.
