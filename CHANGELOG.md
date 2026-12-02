@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.4
+
+- Fixed the shortcut confirmation dialog showing literal escape characters instead of plain text.
+
 ## v2.0.3
 
 - Both desktop shortcuts now launch through a hidden wrapper, so no black PowerShell console appears.

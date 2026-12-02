@@ -647,7 +647,7 @@ if ($Gui) {
         try {
             if (Test-Path -LiteralPath $setupScript) {
                 & $setupScript -InstallDir $base -ShortcutsOnly
-                [void][Windows.Forms.MessageBox]::Show('Desktop shortcuts recreated:`nRaxxla`nRaxxla Quick Launch', 'Raxxla shortcuts')
+                [void][Windows.Forms.MessageBox]::Show('Desktop shortcuts are ready. Look for Raxxla and Raxxla Quick Launch.', 'Raxxla Launcher')
                 Log 'Recreated desktop shortcuts from GUI.'
             } else {
                 [void][Windows.Forms.MessageBox]::Show('Setup-Raxxla.ps1 was not found.', 'Raxxla shortcuts')
