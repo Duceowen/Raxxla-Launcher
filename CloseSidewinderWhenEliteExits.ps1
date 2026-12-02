@@ -1,0 +1,59 @@
+[CmdletBinding()]
+param(
+    [string]$Pids = '',
+    [string]$RestoreEdmcFrom = '',
+    [string]$EdmcLive = '',
+    [string]$ProfilePath = '',
+    [string]$MainBackup = ''
+)
+$ErrorActionPreference = 'SilentlyContinue'
+$targets = @()
+foreach ($value in ($Pids -split ',')) { if ($value -match '^\d+$') { $targets += [int]$value } }
+if (-not $targets.Count -and -not $RestoreEdmcFrom -and -not $ProfilePath) { return }
+
+$logDir = Join-Path $PSScriptRoot 'logs'
+[IO.Directory]::CreateDirectory($logDir) | Out-Null
+$log = Join-Path $logDir ('sidewinder-close-' + (Get-Date -Format 'yyyyMMdd') + '.log')
+function Log([string]$s) { Add-Content -LiteralPath $log -Encoding UTF8 -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $s) }
+
+Log ('Watcher started for pids: ' + ($targets -join ','))
+
+# Wait for the game to appear, then for it to exit.
+$deadline = (Get-Date).AddMinutes(10)
+while ((Get-Date) -lt $deadline) {
+    if (Get-Process EliteDangerous64 -ErrorAction SilentlyContinue) { break }
+    Start-Sleep -Seconds 2
+}
+if ((Get-Date) -ge $deadline) { Log 'Game did not start within 10 minutes; closing session apps.' }
+else {
+    Log 'Game started; waiting for exit.'
+    while (Get-Process EliteDangerous64 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 3 }
+    Log 'Game exited.'
+}
+
+foreach ($id in $targets) {
+    $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+    if ($proc) {
+        Log ('Closing pid ' + $id + ' (' + $proc.ProcessName + ')')
+        try { [void]$proc.CloseMainWindow() } catch {}
+        Start-Sleep -Milliseconds 1000
+        $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if ($proc) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+    }
+}
+if ($ProfilePath -and $MainBackup) {
+    try {
+        . (Join-Path $PSScriptRoot 'RaxxlaProfileManager.ps1')
+        $cfg = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'RaxxlaConfig.json') -Raw | ConvertFrom-Json
+        Restore-RaxxlaProfile -ProfilePath $ProfilePath -MainBackup $MainBackup -Config $cfg
+        Log ('Restored EDMC profile ' + $ProfilePath + ' and main snapshot ' + $MainBackup)
+    } catch { Log ('WARNING: EDMC profile restore failed: ' + $_.Exception.Message) }
+}
+elseif ($RestoreEdmcFrom -and $EdmcLive -and (Test-Path -LiteralPath $RestoreEdmcFrom)) {
+    try {
+        Copy-Item -LiteralPath $RestoreEdmcFrom -Destination $EdmcLive -Force
+        Log ('Restored EDMC config from ' + $RestoreEdmcFrom)
+    } catch { Log ('WARNING: EDMC config restore failed: ' + $_.Exception.Message) }
+}
+
+Log 'Watcher done.'

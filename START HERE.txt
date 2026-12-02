@@ -1,18 +1,21 @@
-Raxxla Launcher v1.0.1
-======================
+Raxxla Launcher - Full Edition
+==============================
 
-Extract this ZIP somewhere, then double-click:
+Extract this ZIP, then double-click:
 
     Install-Raxxla.cmd
 
-That installs Raxxla to:
+It installs the full Raxxla Launcher to:
 
-    %LOCALAPPDATA%\Raxxla
+    %LOCALAPPDATA%\Raxxla-Full
 
-and creates a desktop shortcut named Raxxla.
+and creates desktop shortcuts:
 
-To run Raxxla directly from the extracted folder without installing, double-click:
+    Raxxla
+    Raxxla Quick Launch
 
-    Raxxla.cmd
+The Raxxla shortcut opens the full GUI with account, controls, view,
+store, instances, presets, companion tools, ED-UP update, and EDMC
+profile management.
 
-Do not double-click Raxxla.ps1. Windows usually opens .ps1 files in Notepad.
+Do not double-click .ps1 files. Windows opens them in Notepad.

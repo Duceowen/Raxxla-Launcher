@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$logDir = Join-Path $env:LOCALAPPDATA 'Raxxla\logs'
+$logDir = Join-Path $PSScriptRoot 'logs'
 [IO.Directory]::CreateDirectory($logDir) | Out-Null
 $log = Join-Path $logDir ('edhm2dmigoto-update-' + (Get-Date -Format 'yyyyMMdd') + '.log')
 function Log([string]$s) { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $s) }
@@ -60,7 +60,7 @@ try {
     $downloadedHash = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToUpperInvariant()
     if ($downloadedHash -ne $expected) { throw ('SHA256 mismatch: got ' + $downloadedHash + ', expected ' + $expected) }
 
-    $backupDir = Join-Path $env:LOCALAPPDATA ('Raxxla\backups\edhm2dmigoto\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $backupDir = Join-Path $PSScriptRoot ('backups\edhm2dmigoto\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     [IO.Directory]::CreateDirectory($backupDir) | Out-Null
     if (Test-Path -LiteralPath $target) { Copy-Item -LiteralPath $target -Destination (Join-Path $backupDir 'd3d11_edhm.dll') -Force }
     Copy-Item -LiteralPath $download -Destination $target -Force

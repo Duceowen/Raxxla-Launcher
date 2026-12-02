@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$logDir = Join-Path $env:LOCALAPPDATA 'Raxxla\logs'
+$logDir = Join-Path $PSScriptRoot 'logs'
 [IO.Directory]::CreateDirectory($logDir) | Out-Null
 $log = Join-Path $logDir ('edhm-ui-update-' + (Get-Date -Format 'yyyyMMdd') + '.log')
 function Log([string]$s) { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $s) }
@@ -54,7 +54,7 @@ try {
     $downloadedHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToUpperInvariant()
     if ($downloadedHash -ne $expected) { throw ('SHA256 mismatch: got ' + $downloadedHash + ', expected ' + $expected) }
 
-    $backupDir = Join-Path $env:LOCALAPPDATA ('Raxxla\backups\edhm-ui\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $backupDir = Join-Path $PSScriptRoot ('backups\edhm-ui\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     [IO.Directory]::CreateDirectory($backupDir) | Out-Null
     $exe = Join-Path $InstallDir 'EDHM-UI-V3.exe'
     if (Test-Path -LiteralPath $exe) { Copy-Item -LiteralPath $exe -Destination (Join-Path $backupDir 'EDHM-UI-V3.exe') -Force }

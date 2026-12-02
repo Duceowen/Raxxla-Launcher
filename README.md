@@ -1,88 +1,70 @@
-# Raxxla Portable
+# Raxxla Launcher - Full Edition
 
-A quiet, optional launcher for Elite Dangerous and companion tools.
-
-## Default behavior
-
-The first run asks only three things:
-
-1. How to launch Elite.
-2. Whether to include optional companions.
-3. Whether to check/update tools.
-
-The default is **Minimal**:
-
-- Elite only
-- no EDMC
-- no EDHM
-- no overlays
-- no automatic updates
-- no account prompts
-- no firewall, UAC, router, or service changes
-
-## Optional presets
-
-| Preset | Meaning |
-|---|---|
-| Minimal | Elite only |
-| EDMC | Elite + EDMC |
-| Exploration | EDMC, Observatory, SrvSurvey, EDJP, EDOMH |
-| VR | EDMC + OpenKneeboard |
-| Custom | Tools selected in the Optional Tools page |
-
-## Configure
-
-Run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Raxxla.ps1 -Configure
-```
-
-This opens the Optional Tools page. It lists installed and missing tools, and lets you choose a preset or custom tools.
-
-## Updates
-
-`update_policy` in `%LOCALAPPDATA%\Raxxla\config.json`:
-
-- `none` — do not check
-- `notify` — check and log available updates
-- `auto` — apply EDHM UI and EDHM 2DMigoto updates automatically before launch
-
-Automatic updates are limited to EDHM UI and EDHM 2DMigoto. Both verify SHA256 and create backups.
+This is the full Raxxla Launcher package: the GUI wizard, account/profile
+switching, ED-UP updates, EDMC profile snapshots, presets, companion tools,
+VR cockpit helpers, and OpenKneeboard/HWiNFO support.
 
 ## Install
 
-Extract the ZIP, then double-click:
-
-```text
-Install-Raxxla.cmd
-```
-
-To run directly from the extracted folder without installing, double-click:
-
-```text
-Raxxla.cmd
-```
-
-Do not double-click `Raxxla.ps1`; Windows usually opens PowerShell scripts in Notepad.
-
-Advanced/manual install:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Install-Raxxla.ps1
-```
+1. Extract the ZIP.
+2. Double-click `Install-Raxxla.cmd`.
 
 Install location:
 
 ```text
-%LOCALAPPDATA%\Raxxla
+%LOCALAPPDATA%\Raxxla-Full
 ```
+
+Desktop shortcuts:
+
+- `Raxxla` — opens the full GUI
+- `Raxxla Quick Launch` — hidden auto-detect launch
 
 No administrator rights are required.
 
+## Full GUI
+
+The Raxxla GUI includes:
+
+- Account selection
+- Control mode detection
+- Flat/VR mode
+- Store selection
+- 1–4 instances
+- Companion presets
+- Custom companion tool selection
+- ED-UP update
+- EDMC profile save/switch
+
+If Elite is already running, Raxxla asks which EDMC profile to load,
+swaps it safely, and restores the main profile when Elite exits.
+
+## Presets
+
+- Minimal — no companions
+- Core — EDMC
+- Exploration — EDMC, Observatory, SrvSurvey, EDJP, EDOMH
+- SRV — EDMC, SrvSurvey, EDOMH
+- VR — EDMC, OpenKneeboard
+- EDCoPilot — EDCoPilot
+- Research — Inara, EDSM, EDTools, Raven Colonial, EDJP, EDOMH
+- Custom — checked tools
+
+Missing optional tools are skipped and their download URL is written to the log.
+Installing optional tools is opt-in.
+
+## Updates
+
+`auto_update_companions` in `RaxxlaConfig.json` defaults to `false`.
+
+ED-UP checks can be run from the GUI. EDHM UI and EDHM 2DMigoto auto-updates
+are disabled by default; when enabled they verify SHA256 and create backups.
+
 ## Privacy
 
-Raxxla Portable does not collect or send telemetry. It does not ask for Inara, EDSM, Frontier, or API credentials. It only opens websites that you choose.
+This launcher does not collect telemetry and does not ask for Inara, EDSM,
+Frontier, or API credentials. It only opens websites that are selected in
+the tool list.
 
 ## License
 
