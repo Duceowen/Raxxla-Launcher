@@ -1034,6 +1034,8 @@ function Show-RaxxlaGui {
     $cancel.add_Click({ $script:GuiResult='cancel'; $form.Close() })
     $form.Controls.Add($cancel)
 
+    $card.SendToBack()
+    $header.BringToFront()
     [void]$form.ShowDialog()
     $form.Dispose()
 }
