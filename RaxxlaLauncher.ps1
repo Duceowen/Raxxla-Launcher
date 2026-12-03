@@ -1164,77 +1164,80 @@ function Switch-RaxxlaAccountLive([object]$AccountRecord, [object]$Config) {
 }
 
 if ($Gui) {
-    Show-RaxxlaGui
-    if ($script:GuiResult -eq 'cancel') { return }
-    if ($script:GuiResult -eq 'update') { Invoke-EdUpUpdate; return }
-    if ($script:GuiResult -eq 'updates') { Show-RaxxlaUpdatesForm; return }
-    if ($script:GuiResult -eq 'shortcuts') {
-        Add-Type -AssemblyName System.Windows.Forms
-        Add-Type -AssemblyName System.Drawing
-        $sf = New-Object System.Windows.Forms.Form
-        $sf.Text = 'Raxxla Shortcut Builder'
-        $sf.Size = New-Object System.Drawing.Size(520, 360)
-        $sf.StartPosition = 'CenterScreen'
-        $sf.FormBorderStyle = 'FixedDialog'
-        $sf.MaximizeBox = $false
-        $sf.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
-        $sf.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
-        $font2 = New-Object System.Drawing.Font('Consolas', 10)
-        $y2 = 16
-        function Add-L2($t,$y){ $l=New-Object System.Windows.Forms.Label; $l.Text=$t; $l.Left=16; $l.Top=$y; $l.Width=130; $l.Font=$font2; $sf.Controls.Add($l) }
-        function Add-C2($items,$y){ $c=New-Object System.Windows.Forms.ComboBox; $c.Left=150; $c.Top=$y; $c.Width=330; $c.DropDownStyle='DropDownList'; $c.Font=$font2; foreach($i in $items){[void]$c.Items.Add($i)}; if($c.Items.Count){$c.SelectedIndex=0}; $sf.Controls.Add($c); return $c }
-        Add-L2 'Type' $y2; $typeC = Add-C2 @('Quick Launch','GUI','Both') $y2; $y2 += 34
-        Add-L2 'Account' $y2; $acctC = Add-C2 @(@($config.accounts | ForEach-Object { [string]$_.name })) $y2; $y2 += 34
-        Add-L2 'Store' $y2; $storeC = Add-C2 @('Steam','Epic','Frontier','Microsoft Store') $y2; $y2 += 34
-        Add-L2 'Display' $y2; $viewC = Add-C2 @('Auto','Monitor','HMD') $y2; $y2 += 34
-        Add-L2 'Game copies' $y2; $instN = New-Object System.Windows.Forms.NumericUpDown; $instN.Left=150; $instN.Top=$y2; $instN.Width=330; $instN.Minimum=1; $instN.Maximum=4; $instN.Value=1; $instN.Font=$font2; $sf.Controls.Add($instN); $y2 += 34
-        Add-L2 'Controls' $y2; $ctrlC = Add-C2 @('Auto','Sticks','Gamepad','KeyboardMouse') $y2; $y2 += 34
-        Add-L2 'Shortcut name' $y2; $nameT = New-Object System.Windows.Forms.TextBox; $nameT.Left=150; $nameT.Top=$y2; $nameT.Width=330; $nameT.Font=$font2; $nameT.Text='Raxxla Quick Launch'; $sf.Controls.Add($nameT); $y2 += 44
-        $ok = New-Object System.Windows.Forms.Button; $ok.Text='CREATE'; $ok.Left=150; $ok.Top=$y2; $ok.Width=120; $ok.Height=34; $ok.Font=$font2
-        $ok.add_Click({
-            $modeMap = @{ 'Quick Launch'='quick'; 'GUI'='gui'; 'Both'='both' }
-            $viewMap = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
-            $sm = $modeMap[[string]$typeC.SelectedItem]
-            $sv = $viewMap[[string]$viewC.SelectedItem]
-            $setupScript = Join-Path $base 'Setup-Raxxla.ps1'
-            try {
-                if (Test-Path -LiteralPath $setupScript) {
-                    & $setupScript -InstallDir $base -ShortcutsOnly -ShortcutMode $sm -ShortcutAccount ([string]$acctC.SelectedItem) -ShortcutStore ([string]$storeC.SelectedItem) -ShortcutView $sv -ShortcutInstances ([int]$instN.Value) -ShortcutControlMode ([string]$ctrlC.SelectedItem) -ShortcutName ([string]$nameT.Text)
-                    [void][Windows.Forms.MessageBox]::Show("Shortcut created ($sm).", 'Raxxla')
-                    $sf.Close()
-                } else {
-                    [void][Windows.Forms.MessageBox]::Show('Setup-Raxxla.ps1 was not found.', 'Raxxla')
+    while ($true) {
+        Show-RaxxlaGui
+        if ($script:GuiResult -eq 'cancel') { return }
+        if ($script:GuiResult -eq 'update') { Invoke-EdUpUpdate; continue }
+        if ($script:GuiResult -eq 'updates') { Show-RaxxlaUpdatesForm; continue }
+        if ($script:GuiResult -eq 'shortcuts') {
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $sf = New-Object System.Windows.Forms.Form
+            $sf.Text = 'Raxxla Shortcut Builder'
+            $sf.Size = New-Object System.Drawing.Size(520, 360)
+            $sf.StartPosition = 'CenterScreen'
+            $sf.FormBorderStyle = 'FixedDialog'
+            $sf.MaximizeBox = $false
+            $sf.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
+            $sf.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+            $font2 = New-Object System.Drawing.Font('Consolas', 10)
+            $y2 = 16
+            function Add-L2($t,$y){ $l=New-Object System.Windows.Forms.Label; $l.Text=$t; $l.Left=16; $l.Top=$y; $l.Width=130; $l.Font=$font2; $sf.Controls.Add($l) }
+            function Add-C2($items,$y){ $c=New-Object System.Windows.Forms.ComboBox; $c.Left=150; $c.Top=$y; $c.Width=330; $c.DropDownStyle='DropDownList'; $c.Font=$font2; foreach($i in $items){[void]$c.Items.Add($i)}; if($c.Items.Count){$c.SelectedIndex=0}; $sf.Controls.Add($c); return $c }
+            Add-L2 'Type' $y2; $typeC = Add-C2 @('Quick Launch','GUI','Both') $y2; $y2 += 34
+            Add-L2 'Account' $y2; $acctC = Add-C2 @(@($config.accounts | ForEach-Object { [string]$_.name })) $y2; $y2 += 34
+            Add-L2 'Store' $y2; $storeC = Add-C2 @('Steam','Epic','Frontier','Microsoft Store') $y2; $y2 += 34
+            Add-L2 'Display' $y2; $viewC = Add-C2 @('Auto','Monitor','HMD') $y2; $y2 += 34
+            Add-L2 'Game copies' $y2; $instN = New-Object System.Windows.Forms.NumericUpDown; $instN.Left=150; $instN.Top=$y2; $instN.Width=330; $instN.Minimum=1; $instN.Maximum=4; $instN.Value=1; $instN.Font=$font2; $sf.Controls.Add($instN); $y2 += 34
+            Add-L2 'Controls' $y2; $ctrlC = Add-C2 @('Auto','Sticks','Gamepad','KeyboardMouse') $y2; $y2 += 34
+            Add-L2 'Shortcut name' $y2; $nameT = New-Object System.Windows.Forms.TextBox; $nameT.Left=150; $nameT.Top=$y2; $nameT.Width=330; $nameT.Font=$font2; $nameT.Text='Raxxla Quick Launch'; $sf.Controls.Add($nameT); $y2 += 44
+            $ok = New-Object System.Windows.Forms.Button; $ok.Text='CREATE'; $ok.Left=150; $ok.Top=$y2; $ok.Width=120; $ok.Height=34; $ok.Font=$font2
+            $ok.add_Click({
+                $modeMap = @{ 'Quick Launch'='quick'; 'GUI'='gui'; 'Both'='both' }
+                $viewMap = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
+                $sm = $modeMap[[string]$typeC.SelectedItem]
+                $sv = $viewMap[[string]$viewC.SelectedItem]
+                $setupScript = Join-Path $base 'Setup-Raxxla.ps1'
+                try {
+                    if (Test-Path -LiteralPath $setupScript) {
+                        & $setupScript -InstallDir $base -ShortcutsOnly -ShortcutMode $sm -ShortcutAccount ([string]$acctC.SelectedItem) -ShortcutStore ([string]$storeC.SelectedItem) -ShortcutView $sv -ShortcutInstances ([int]$instN.Value) -ShortcutControlMode ([string]$ctrlC.SelectedItem) -ShortcutName ([string]$nameT.Text)
+                        [void][Windows.Forms.MessageBox]::Show("Shortcut created ($sm).", 'Raxxla')
+                        $sf.Close()
+                    } else {
+                        [void][Windows.Forms.MessageBox]::Show('Setup-Raxxla.ps1 was not found.', 'Raxxla')
+                    }
+                } catch {
+                    [void][Windows.Forms.MessageBox]::Show(('Could not create shortcut: ' + $_.Exception.Message), 'Raxxla')
                 }
-            } catch {
-                [void][Windows.Forms.MessageBox]::Show(('Could not create shortcut: ' + $_.Exception.Message), 'Raxxla')
-            }
-        })
-        $cancelB = New-Object System.Windows.Forms.Button; $cancelB.Text='CANCEL'; $cancelB.Left=280; $cancelB.Top=$y2; $cancelB.Width=120; $cancelB.Height=34; $cancelB.Font=$font2; $cancelB.add_Click({ $sf.Close() })
-        $sf.Controls.AddRange(@($ok,$cancelB))
-        [void]$sf.ShowDialog(); $sf.Dispose()
-        return
-    }
-
-    if ($script:GuiResult -eq 'accounts') {
-        Show-RaxxlaAccountsForm
-        return
-    }
-    if ($script:GuiResult -eq 'saveprofile') {
-        Initialize-RaxxlaProfiles $config
-        $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
-        if ($selected.Count -and $selected[0].edmc_profile) {
-            $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config
-            Write-Output ('Saved EDMC profile: ' + $saved)
-            Log ('Saved EDMC profile: ' + $saved)
+            })
+            $cancelB = New-Object System.Windows.Forms.Button; $cancelB.Text='CANCEL'; $cancelB.Left=280; $cancelB.Top=$y2; $cancelB.Width=120; $cancelB.Height=34; $cancelB.Font=$font2; $cancelB.add_Click({ $sf.Close() })
+            $sf.Controls.AddRange(@($ok,$cancelB))
+            [void]$sf.ShowDialog(); $sf.Dispose()
+            continue
         }
-        return
+
+        if ($script:GuiResult -eq 'accounts') {
+            Show-RaxxlaAccountsForm
+            continue
+        }
+        if ($script:GuiResult -eq 'saveprofile') {
+            Initialize-RaxxlaProfiles $config
+            $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
+            if ($selected.Count -and $selected[0].edmc_profile) {
+                $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config
+                Write-Output ('Saved EDMC profile: ' + $saved)
+                Log ('Saved EDMC profile: ' + $saved)
+            }
+            continue
+        }
+        $Account = $script:GuiAccount
+        $Mode = $script:GuiMode
+        $View = $script:GuiView
+        $Store = $script:GuiStore
+        $Instances = $script:GuiInstances
+        if ($null -ne $script:GuiTools) { $Tools = @($script:GuiTools) }
+        break
     }
-    $Account = $script:GuiAccount
-    $Mode = $script:GuiMode
-    $View = $script:GuiView
-    $Store = $script:GuiStore
-    $Instances = $script:GuiInstances
-    if ($null -ne $script:GuiTools) { $Tools = @($script:GuiTools) }
 }
 
 if ($null -eq $Tools -or @($Tools).Count -eq 0) {
