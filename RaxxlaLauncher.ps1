@@ -39,6 +39,7 @@ function Ensure-RaxxlaConfigDefaults {
         edup_install_prompted = $false
         edup_tuning_profile = ''
         edup_default_tuning_applied = $false
+        edup_performance_prompted = $false
     }
     foreach ($k in $defaults.Keys) {
         if (-not ($s.PSObject.Properties.Name -contains $k)) {
@@ -244,26 +245,20 @@ function Set-RaxxlaIntroVideosSkip([bool]$Enable, [string]$GameDir) {
     }
 }
 
-function Apply-RaxxlaEdUpDefaultTuning([string]$GameDir) {
+function Apply-RaxxlaEdUpDefaultTuning([string]$GameDir, [switch]$Force) {
     try {
         $s = $config.settings
         $applied = $false
         if ($s.PSObject.Properties['edup_default_tuning_applied']) { $applied = [bool]$s.edup_default_tuning_applied }
+        if ($applied -and -not $Force) { Log 'ED-UP performance tuning already applied; leaving user settings alone.'; return }
         $default = Join-Path $base 'defaults\edup\edup-flat.ini'
         $targetDir = Join-Path $env:LOCALAPPDATA 'EDUP\elite-dangerous-odyssey-64-steam'
         $target = Join-Path $targetDir 'edup-flat.ini'
-        if ((Test-Path -LiteralPath $default) -and -not $applied) {
+        if (Test-Path -LiteralPath $default) {
             [IO.Directory]::CreateDirectory($targetDir) | Out-Null
-            if (-not (Test-Path -LiteralPath $target)) {
-                Copy-Item -LiteralPath $default -Destination $target -Force
-                Log 'Applied Raxxla default ED-UP tuning profile (edup-flat.ini).'
-            } else {
-                Log 'ED-UP edup-flat.ini already exists; leaving user settings in place.'
-            }
-            $s | Add-Member -NotePropertyName edup_default_tuning_applied -NotePropertyValue $true -Force
-            [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+            Copy-Item -LiteralPath $default -Destination $target -Force
+            Log 'Applied Raxxla ED-UP performance tuning profile (edup-flat.ini).'
         }
-        # Apply in-game supersampling recommendation (0.85) for best performance.
         $gfxDir = Join-Path $env:LOCALAPPDATA 'Frontier Developments\Elite Dangerous\Options\Graphics'
         $fxcfg = Join-Path $gfxDir 'Custom.4.4.fxcfg'
         if (Test-Path -LiteralPath $fxcfg) {
@@ -271,22 +266,43 @@ function Apply-RaxxlaEdUpDefaultTuning([string]$GameDir) {
             $xml2 = [regex]::Replace($xml, '<SSAAMultiplier>[^<]+</SSAAMultiplier>', '<SSAAMultiplier>0.850000</SSAAMultiplier>')
             if ($xml2 -ne $xml) { [IO.File]::WriteAllText($fxcfg, $xml2, (New-Object Text.UTF8Encoding($false))); Log 'Set SSAAMultiplier=0.85 in Custom.4.4.fxcfg' }
         }
+        $s | Add-Member -NotePropertyName edup_default_tuning_applied -NotePropertyValue $true -Force
+        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
     } catch { Log ('ED-UP default tuning apply failed: ' + $_.Exception.Message) }
 }
 
 function Ensure-EdUpInstalledOrPrompt {
-    if (Test-Path -LiteralPath $edup) { Apply-RaxxlaEdUpDefaultTuning $gameDir; return $true }
     $s = $config.settings
     $prompted = $false
     if ($s.PSObject.Properties['edup_install_prompted']) { $prompted = [bool]$s.edup_install_prompted }
+    $perfPrompted = $false
+    if ($s.PSObject.Properties['edup_performance_prompted']) { $perfPrompted = [bool]$s.edup_performance_prompted }
+    $perfApplied = $false
+    if ($s.PSObject.Properties['edup_default_tuning_applied']) { $perfApplied = [bool]$s.edup_default_tuning_applied }
+
+    if (Test-Path -LiteralPath $edup) {
+        if (-not $perfPrompted -and -not $perfApplied) {
+            try {
+                Add-Type -AssemblyName System.Windows.Forms | Out-Null
+                $msg = "ED-UP detected.`n`nApply Raxxla Performance Mode once?`n`nThis sets ED-UP FPS tuning profile + in-game Supersampling 0.85. It is a one-time setup; your settings won't be changed again unless you choose to."
+                $res = [System.Windows.Forms.MessageBox]::Show($msg, 'ED-UP Performance Mode', 'YesNo', 'Question')
+                $s | Add-Member -NotePropertyName edup_performance_prompted -NotePropertyValue $true -Force
+                [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+                if ($res -eq 'Yes') { Apply-RaxxlaEdUpDefaultTuning $gameDir }
+            } catch { Log ('ED-UP performance prompt failed: ' + $_.Exception.Message) }
+        }
+        return $true
+    }
+
     if ($prompted) { return $false }
     try {
         Add-Type -AssemblyName System.Windows.Forms | Out-Null
-        $msg = "ED-UP is not installed.`n`nED-UP can improve Elite Dangerous visuals and, with proper tuning, can help performance/FPS.`n`nRaxxla includes a default FPS tuning profile (applied on first setup) and recommends in-game Supersampling 0.85.`n`nInstall/learn about ED-UP now? (You can also use Raxxla's intro-video skip option without ED-UP.)"
-        $res = [System.Windows.Forms.MessageBox]::Show($msg, 'ED-UP not installed', 'YesNo', 'Question')
+        $msg = "ED-UP is not installed.`n`nED-UP can improve Elite Dangerous visuals and, with proper tuning, can help performance/FPS.`n`nRaxxla includes an optional Performance Mode profile (ED-UP tuning + Supersampling 0.85). Apply it?`n`nYes = apply Performance Mode now (one-time). No = leave settings as-is. Cancel = learn about ED-UP."
+        $res = [System.Windows.Forms.MessageBox]::Show($msg, 'ED-UP / Performance Mode', 'YesNoCancel', 'Question')
         $s | Add-Member -NotePropertyName edup_install_prompted -NotePropertyValue $true -Force
         [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
-        if ($res -eq 'Yes') { Start-Process 'https://github.com/ED-UP/ED-UP' | Out-Null }
+        if ($res -eq 'Yes') { Apply-RaxxlaEdUpDefaultTuning $gameDir }
+        elseif ($res -eq 'Cancel') { Start-Process 'https://github.com/ED-UP/ED-UP' | Out-Null }
     } catch { Log ('ED-UP prompt failed: ' + $_.Exception.Message) }
     return $false
 }
@@ -1130,9 +1146,7 @@ if (-not $NoUpdate) {
 
 # Optional: skip intro videos (works with or without ED-UP)
 if ([bool]$config.settings.skip_intro_videos) { Set-RaxxlaIntroVideosSkip -Enable $true -GameDir $gameDir }
-# Apply Raxxla default ED-UP FPS tuning + in-game supersampling 0.85
-Apply-RaxxlaEdUpDefaultTuning $gameDir
-# Offer ED-UP install once if missing (ED-UP can improve visuals and help FPS with proper tuning)
+# Offer ED-UP install / optional performance tuning once if missing (GUI only)
 if ($Gui) { [void](Ensure-EdUpInstalledOrPrompt) }
 
 # EDMC account isolation: full snapshot swap (config, plugins, data, logs).
