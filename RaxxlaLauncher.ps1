@@ -715,15 +715,82 @@ function Show-RaxxlaGui {
     $script:GuiResult = 'cancel'
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Raxxla Launcher'
-    $form.Size = New-Object System.Drawing.Size(540, 720)
+    $form.ClientSize = New-Object System.Drawing.Size(560, 860)
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedDialog'
     $form.MaximizeBox = $false
-    $form.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
-    $form.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $form.MinimizeBox = $true
+    $form.BackColor = [System.Drawing.Color]::FromArgb(10,14,18)
+    $form.ForeColor = [System.Drawing.Color]::FromArgb(220,235,225)
     $iconPath = Join-Path $base 'Raxxla.ico'
     if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
-    $font = New-Object System.Drawing.Font('Consolas', 11)
+    try { $form.DoubleBuffered = $true } catch {}
+
+    $clrBg      = [System.Drawing.Color]::FromArgb(10,14,18)
+    $clrCard    = [System.Drawing.Color]::FromArgb(20,28,34)
+    $clrCard2   = [System.Drawing.Color]::FromArgb(16,22,28)
+    $clrBorder  = [System.Drawing.Color]::FromArgb(55,75,65)
+    $clrAccent  = [System.Drawing.Color]::FromArgb(74,222,128)
+    $clrAccent2 = [System.Drawing.Color]::FromArgb(45,160,95)
+    $clrMuted   = [System.Drawing.Color]::FromArgb(150,170,160)
+    $clrText    = [System.Drawing.Color]::FromArgb(225,235,230)
+    $clrInput   = [System.Drawing.Color]::FromArgb(14,20,26)
+    $clrBtn     = [System.Drawing.Color]::FromArgb(28,40,36)
+    $clrBtnHover= [System.Drawing.Color]::FromArgb(40,58,50)
+    $font       = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $fontBold   = New-Object System.Drawing.Font('Segoe UI Semibold', 9.5)
+    $fontSmall  = New-Object System.Drawing.Font('Segoe UI', 8.5)
+    $fontTitle  = New-Object System.Drawing.Font('Segoe UI Semibold', 14)
+
+    # Subtle gradient background
+    $form.add_Paint({
+        param($sender,$e)
+        $rect = $sender.ClientRectangle
+        if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
+        $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, [System.Drawing.Color]::FromArgb(12,18,24), [System.Drawing.Color]::FromArgb(6,10,14), 90)
+        $e.Graphics.FillRectangle($brush, $rect)
+        $brush.Dispose()
+    })
+
+    $header = New-Object System.Windows.Forms.Panel
+    $header.Left = 0; $header.Top = 0; $header.Width = 560; $header.Height = 62
+    $header.BackColor = [System.Drawing.Color]::FromArgb(16,24,30)
+    $header.add_Paint({
+        param($s,$e)
+        $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(50,90,70), 1)
+        $e.Graphics.DrawLine($pen, 0, $s.Height-1, $s.Width, $s.Height-1)
+        $pen.Dispose()
+    })
+    $form.Controls.Add($header)
+    $titleLbl = New-Object System.Windows.Forms.Label
+    $titleLbl.Text = 'RAXXLA LAUNCHER'
+    $titleLbl.Font = $fontTitle
+    $titleLbl.ForeColor = $clrAccent
+    $titleLbl.BackColor = [System.Drawing.Color]::Transparent
+    $titleLbl.Left = 20; $titleLbl.Top = 14; $titleLbl.Width = 320; $titleLbl.Height = 34
+    $header.Controls.Add($titleLbl)
+    $subLbl = New-Object System.Windows.Forms.Label
+    $subLbl.Text = 'Elite Dangerous control center'
+    $subLbl.Font = $fontSmall
+    $subLbl.ForeColor = $clrMuted
+    $subLbl.BackColor = [System.Drawing.Color]::Transparent
+    $subLbl.Left = 350; $subLbl.Top = 22; $subLbl.Width = 190; $subLbl.Height = 20
+    $subLbl.TextAlign = 'MiddleRight'
+    $header.Controls.Add($subLbl)
+
+    $card = New-Object System.Windows.Forms.Panel
+    $card.Left = 12; $card.Top = 70; $card.Width = 536; $card.Height = 778
+    $card.BackColor = [System.Drawing.Color]::FromArgb(18,25,31)
+    $card.add_Paint({
+        param($s,$e)
+        $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(45,65,58), 1)
+        $e.Graphics.DrawRectangle($pen, 0, 0, $s.Width-1, $s.Height-1)
+        $pen2 = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(30,40,36), 1)
+        $e.Graphics.DrawRectangle($pen2, 1, 1, $s.Width-3, $s.Height-3)
+        $pen.Dispose(); $pen2.Dispose()
+    })
+    $form.Controls.Add($card)
+    $card.SendToBack()
 
     $s = $config.settings
     $savedAccount = if ($s.PSObject.Properties['last_account']) { [string]$s.last_account } else { $Account }
@@ -735,20 +802,43 @@ function Show-RaxxlaGui {
     if ($s.PSObject.Properties['selected_tools']) { $savedTools = @($s.selected_tools) }
     $savedObsScene = if ($s.PSObject.Properties['obs_scene']) { [string]$s.obs_scene } else { '' }
     $savedObsCollection = if ($s.PSObject.Properties['obs_scene_collection']) { [string]$s.obs_scene_collection } else { '' }
+    $savedSkipIntro = $false
+    if ($s.PSObject.Properties['skip_intro_videos']) { $savedSkipIntro = [bool]$s.skip_intro_videos }
 
-    $y = 24
+    $y = 78
     function Add-Label($text, $yPos) {
         $l = New-Object System.Windows.Forms.Label
-        $l.Text = $text; $l.Left=20; $l.Top=$yPos; $l.Width=120; $l.Font=$font
+        $l.Text = $text; $l.Left=24; $l.Top=($yPos+3); $l.Width=116; $l.Font=$font; $l.ForeColor=$clrMuted; $l.BackColor=[System.Drawing.Color]::Transparent
         $form.Controls.Add($l)
     }
     function Add-Combo($name, $items, $yPos) {
         $c = New-Object System.Windows.Forms.ComboBox
-        $c.Name=$name; $c.Left=145; $c.Top=$yPos; $c.Width=360; $c.DropDownStyle='DropDownList'; $c.Font=$font
+        $c.Name=$name; $c.Left=145; $c.Top=$yPos; $c.Width=390; $c.DropDownStyle='DropDownList'; $c.Font=$font
+        $c.BackColor=$clrInput; $c.ForeColor=$clrText; $c.FlatStyle='Flat'
         foreach($i in $items){ [void]$c.Items.Add($i) }
         if ($c.Items.Count -gt 0) { $c.SelectedIndex = 0 }
         $form.Controls.Add($c)
         return $c
+    }
+    function Style-Button($btn, [string]$kind='secondary') {
+        $btn.FlatStyle = 'Flat'
+        $btn.Font = $fontBold
+        $btn.Cursor = [System.Windows.Forms.Cursors]::Hand
+        $btn.ForeColor = $clrText
+        if ($kind -eq 'primary') {
+            $btn.BackColor = [System.Drawing.Color]::FromArgb(28,90,55)
+            $btn.FlatAppearance.BorderColor = $clrAccent2
+            $btn.ForeColor = [System.Drawing.Color]::White
+        } elseif ($kind -eq 'danger') {
+            $btn.BackColor = [System.Drawing.Color]::FromArgb(60,30,30)
+            $btn.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(140,70,70)
+        } else {
+            $btn.BackColor = $clrBtn
+            $btn.FlatAppearance.BorderColor = $clrBorder
+        }
+        $btn.FlatAppearance.BorderSize = 1
+        $btn.FlatAppearance.MouseOverBackColor = $clrBtnHover
+        $btn.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(50,70,60)
     }
 
     Add-Label 'Account' $y
@@ -779,15 +869,17 @@ function Show-RaxxlaGui {
 
     Add-Label 'Game copies' $y
     $numInstances = New-Object System.Windows.Forms.NumericUpDown
-    $numInstances.Left=145; $numInstances.Top=$y; $numInstances.Width=360; $numInstances.Minimum=1; $numInstances.Maximum=4; $numInstances.Value=[decimal][Math]::Min([Math]::Max($savedInstances,1),4); $numInstances.Font=$font
+    $numInstances.Left=145; $numInstances.Top=$y; $numInstances.Width=390; $numInstances.Minimum=1; $numInstances.Maximum=4; $numInstances.Value=[decimal][Math]::Min([Math]::Max($savedInstances,1),4); $numInstances.Font=$font
+    $numInstances.BackColor=$clrInput; $numInstances.ForeColor=$clrText; $numInstances.BorderStyle='FixedSingle'
     $form.Controls.Add($numInstances)
     $y += 40
 
     $orderLabel = New-Object System.Windows.Forms.Label
-    $orderLabel.Text = 'Launch order'; $orderLabel.Left=20; $orderLabel.Top=$y; $orderLabel.Width=120; $orderLabel.Font=$font
+    $orderLabel.Text = 'Launch order'; $orderLabel.Left=24; $orderLabel.Top=($y+3); $orderLabel.Width=116; $orderLabel.Font=$font; $orderLabel.ForeColor=$clrMuted; $orderLabel.BackColor=[System.Drawing.Color]::Transparent
     $form.Controls.Add($orderLabel)
     $orderList = New-Object System.Windows.Forms.ListBox
-    $orderList.Left=145; $orderList.Top=$y; $orderList.Width=260; $orderList.Height=70; $orderList.Font=$font
+    $orderList.Left=145; $orderList.Top=$y; $orderList.Width=290; $orderList.Height=72; $orderList.Font=$font
+    $orderList.BackColor=$clrInput; $orderList.ForeColor=$clrText; $orderList.BorderStyle='FixedSingle'
     $savedOrder = @()
     if ($s.PSObject.Properties['launch_order']) { $savedOrder = @($s.launch_order) }
     $allAccounts = @($config.accounts | ForEach-Object { [string]$_.name })
@@ -795,27 +887,30 @@ function Show-RaxxlaGui {
     foreach ($n in $allAccounts) { if (-not $orderList.Items.Contains($n)) { [void]$orderList.Items.Add($n) } }
     $form.Controls.Add($orderList)
     $upBtn = New-Object System.Windows.Forms.Button
-    $upBtn.Text='Up'; $upBtn.Left=415; $upBtn.Top=$y; $upBtn.Width=90; $upBtn.Height=32; $upBtn.Font=$font
+    $upBtn.Text='Up'; $upBtn.Left=445; $upBtn.Top=$y; $upBtn.Width=90; $upBtn.Height=32
+    Style-Button $upBtn 'secondary'
     $upBtn.add_Click({
         $i = $orderList.SelectedIndex
         if ($i -gt 0) { $item = $orderList.Items[$i]; $orderList.Items.RemoveAt($i); $orderList.Items.Insert($i-1, $item); $orderList.SelectedIndex = $i-1 }
     })
     $form.Controls.Add($upBtn)
     $downBtn = New-Object System.Windows.Forms.Button
-    $downBtn.Text='Down'; $downBtn.Left=415; $downBtn.Top=($y+38); $downBtn.Width=90; $downBtn.Height=32; $downBtn.Font=$font
+    $downBtn.Text='Down'; $downBtn.Left=445; $downBtn.Top=($y+40); $downBtn.Width=90; $downBtn.Height=32
+    Style-Button $downBtn 'secondary'
     $downBtn.add_Click({
         $i = $orderList.SelectedIndex
         if ($i -ge 0 -and $i -lt ($orderList.Items.Count - 1)) { $item = $orderList.Items[$i]; $orderList.Items.RemoveAt($i); $orderList.Items.Insert($i+1, $item); $orderList.SelectedIndex = $i+1 }
     })
     $form.Controls.Add($downBtn)
-    $y += 80
+    $y += 84
 
     $toolLabel = New-Object System.Windows.Forms.Label
-    $toolLabel.Text = 'Optional tools'; $toolLabel.Left = 20; $toolLabel.Top = $y; $toolLabel.Width = 120; $toolLabel.Font = $font
+    $toolLabel.Text = 'Optional tools'; $toolLabel.Left = 24; $toolLabel.Top = ($y+3); $toolLabel.Width = 116; $toolLabel.Font = $font; $toolLabel.ForeColor=$clrMuted; $toolLabel.BackColor=[System.Drawing.Color]::Transparent
     $form.Controls.Add($toolLabel)
 
     $toolList = New-Object System.Windows.Forms.CheckedListBox
-    $toolList.Left = 145; $toolList.Top = $y; $toolList.Width = 360; $toolList.Height = 140; $toolList.CheckOnClick = $true; $toolList.Font = $font
+    $toolList.Left = 145; $toolList.Top = $y; $toolList.Width = 390; $toolList.Height = 132; $toolList.CheckOnClick = $true; $toolList.Font = $font
+    $toolList.BackColor=$clrInput; $toolList.ForeColor=$clrText; $toolList.BorderStyle='FixedSingle'
     foreach ($t in @($config.tools)) { if ($t.type -notin @('url','update')) { $label=[string]$t.name; if ($t.type -eq 'install') { $label += ' (install)' }; [void]$toolList.Items.Add($label) } }
     for ($i = 0; $i -lt $toolList.Items.Count; $i++) {
         $name = [string]$toolList.Items[$i]
@@ -823,35 +918,56 @@ function Show-RaxxlaGui {
         $toolList.SetItemChecked($i, ($savedTools -contains $name -or $savedTools -contains $raw))
     }
     $form.Controls.Add($toolList)
-    $y += 150
+    $y += 144
 
     Add-Label 'OBS scene' $y
     $obsSceneBox = New-Object System.Windows.Forms.TextBox
-    $obsSceneBox.Left=145; $obsSceneBox.Top=$y; $obsSceneBox.Width=360; $obsSceneBox.Font=$font; $obsSceneBox.Text=$savedObsScene
+    $obsSceneBox.Left=145; $obsSceneBox.Top=$y; $obsSceneBox.Width=390; $obsSceneBox.Font=$font; $obsSceneBox.Text=$savedObsScene
+    $obsSceneBox.BackColor=$clrInput; $obsSceneBox.ForeColor=$clrText; $obsSceneBox.BorderStyle='FixedSingle'
     $form.Controls.Add($obsSceneBox)
-    $y += 34
+    $y += 36
 
     Add-Label 'OBS collection' $y
     $obsCollectionBox = New-Object System.Windows.Forms.TextBox
-    $obsCollectionBox.Left=145; $obsCollectionBox.Top=$y; $obsCollectionBox.Width=360; $obsCollectionBox.Font=$font; $obsCollectionBox.Text=$savedObsCollection
+    $obsCollectionBox.Left=145; $obsCollectionBox.Top=$y; $obsCollectionBox.Width=390; $obsCollectionBox.Font=$font; $obsCollectionBox.Text=$savedObsCollection
+    $obsCollectionBox.BackColor=$clrInput; $obsCollectionBox.ForeColor=$clrText; $obsCollectionBox.BorderStyle='FixedSingle'
     $form.Controls.Add($obsCollectionBox)
-    $y += 34
+    $y += 36
 
     $skipIntroCb = New-Object System.Windows.Forms.CheckBox
     $skipIntroCb.Text = 'Skip intro videos (works without ED-UP)'
-    $skipIntroCb.Left=145; $skipIntroCb.Top=$y; $skipIntroCb.Width=360; $skipIntroCb.Font=$font; $skipIntroCb.Checked=$savedSkipIntro
+    $skipIntroCb.Left=145; $skipIntroCb.Top=$y; $skipIntroCb.Width=390; $skipIntroCb.Font=$font; $skipIntroCb.Checked=$savedSkipIntro
+    $skipIntroCb.ForeColor=$clrText; $skipIntroCb.BackColor=[System.Drawing.Color]::Transparent
     $form.Controls.Add($skipIntroCb)
-    $y += 30
+    $y += 34
 
+    $statusPanel = New-Object System.Windows.Forms.Panel
+    $statusPanel.Left=20; $statusPanel.Top=$y; $statusPanel.Width=515; $statusPanel.Height=62
+    $statusPanel.BackColor=$clrCard2
+    $statusPanel.add_Paint({
+        param($s,$e)
+        $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(55,75,65), 1)
+        $e.Graphics.DrawRectangle($pen, 0, 0, $s.Width-1, $s.Height-1)
+        $pen.Dispose()
+    })
+    $form.Controls.Add($statusPanel)
     $status = New-Object System.Windows.Forms.Label
-    $status.Left=20; $status.Top=$y; $status.Width=485; $status.Height=55; $status.Font=$font
+    $status.Left=10; $status.Top=8; $status.Width=495; $status.Height=48; $status.Font=$fontSmall
+    $status.ForeColor=$clrMuted; $status.BackColor=[System.Drawing.Color]::Transparent
     $ready = @($config.accounts | Where-Object { $_.edmc_profile -and (Test-Path -LiteralPath $_.edmc_profile) }).Count
-    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nChecked optional tools/installs are saved and run on launch.`nDisplay: Monitor = flat screen, HMD = VR headset."
-    $form.Controls.Add($status)
-    $y += 62
+    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)  |  Checked tools run on launch`nDisplay: Monitor = flat screen, HMD = VR headset"
+    $statusPanel.Controls.Add($status)
+    $y += 74
+
+    $btnSep = New-Object System.Windows.Forms.Panel
+    $btnSep.Left=20; $btnSep.Top=$y; $btnSep.Width=515; $btnSep.Height=1
+    $btnSep.BackColor=[System.Drawing.Color]::FromArgb(45,65,55)
+    $form.Controls.Add($btnSep)
+    $y += 12
 
     $launch = New-Object System.Windows.Forms.Button
-    $launch.Text='LAUNCH'; $launch.Left=20; $launch.Top=$y; $launch.Width=120; $launch.Height=36; $launch.Font=$font
+    $launch.Text='LAUNCH'; $launch.Left=20; $launch.Top=$y; $launch.Width=130; $launch.Height=42
+    Style-Button $launch 'primary'
     $launch.add_Click({
         $viewMapFromUi = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
         $script:GuiAccount = $accountCombo.SelectedItem
@@ -883,22 +999,26 @@ function Show-RaxxlaGui {
     $form.Controls.Add($launch)
 
     $update = New-Object System.Windows.Forms.Button
-    $update.Text='UPDATES'; $update.Left=150; $update.Top=$y; $update.Width=110; $update.Height=36; $update.Font=$font
+    $update.Text='UPDATES'; $update.Left=160; $update.Top=$y; $update.Width=115; $update.Height=42
+    Style-Button $update 'secondary'
     $update.add_Click({ $script:GuiResult='updates'; $form.Close() })
     $form.Controls.Add($update)
 
     $shortcuts = New-Object System.Windows.Forms.Button
-    $shortcuts.Text='SHORTCUTS'; $shortcuts.Left=270; $shortcuts.Top=$y; $shortcuts.Width=120; $shortcuts.Height=36; $shortcuts.Font=$font
+    $shortcuts.Text='SHORTCUTS'; $shortcuts.Left=285; $shortcuts.Top=$y; $shortcuts.Width=120; $shortcuts.Height=42
+    Style-Button $shortcuts 'secondary'
     $shortcuts.add_Click({ $script:GuiResult='shortcuts'; $form.Close() })
     $form.Controls.Add($shortcuts)
 
     $accountsBtn = New-Object System.Windows.Forms.Button
-    $accountsBtn.Text='ACCOUNTS'; $accountsBtn.Left=400; $accountsBtn.Top=$y; $accountsBtn.Width=105; $accountsBtn.Height=36; $accountsBtn.Font=$font
+    $accountsBtn.Text='ACCOUNTS'; $accountsBtn.Left=415; $accountsBtn.Top=$y; $accountsBtn.Width=120; $accountsBtn.Height=42
+    Style-Button $accountsBtn 'secondary'
     $accountsBtn.add_Click({ $script:GuiResult='accounts'; $form.Close() })
     $form.Controls.Add($accountsBtn)
 
     $saveProfile = New-Object System.Windows.Forms.Button
-    $saveProfile.Text='SAVE EDMC'; $saveProfile.Left=20; $saveProfile.Top=($y + 44); $saveProfile.Width=120; $saveProfile.Height=36; $saveProfile.Font=$font
+    $saveProfile.Text='SAVE EDMC'; $saveProfile.Left=20; $saveProfile.Top=($y + 50); $saveProfile.Width=130; $saveProfile.Height=40
+    Style-Button $saveProfile 'secondary'
     $saveProfile.add_Click({
         $script:GuiAccount = $accountCombo.SelectedItem
         $script:GuiResult='saveprofile'
@@ -907,7 +1027,8 @@ function Show-RaxxlaGui {
     $form.Controls.Add($saveProfile)
 
     $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Text='CANCEL'; $cancel.Left=400; $cancel.Top=($y + 44); $cancel.Width=105; $cancel.Height=36; $cancel.Font=$font
+    $cancel.Text='CANCEL'; $cancel.Left=415; $cancel.Top=($y + 50); $cancel.Width=120; $cancel.Height=40
+    Style-Button $cancel 'danger'
     $cancel.add_Click({ $script:GuiResult='cancel'; $form.Close() })
     $form.Controls.Add($cancel)
 
