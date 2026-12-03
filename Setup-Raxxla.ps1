@@ -94,9 +94,10 @@ function Set-RaxxlaFolderClean {
     # Keep only the obvious entry points visible in the install folder.
     # Helper scripts stay in place (and keep working) but are hidden so the
     # folder reads as a simple app rather than a pile of scripts.
-    $keep = @('START HERE.txt','README.md','Install-Raxxla.cmd','Create-Shortcuts.cmd','Raxxla.cmd')
+    $keep = @('START HERE.txt','README.md','Install-Raxxla.cmd','CLICK ME TO INSTALL.cmd','Create-Shortcuts.cmd','Raxxla.cmd')
+    $neverHide = @('RaxxlaConfig.json','RaxxlaConfig.json.bak','config.json','state.json')
     Get-ChildItem -LiteralPath $InstallDir -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($keep -notcontains $_.Name) {
+        if ($keep -notcontains $_.Name -and $neverHide -notcontains $_.Name) {
             try { $_.Attributes = $_.Attributes -bor [IO.FileAttributes]::Hidden } catch {}
         } else {
             try { $_.Attributes = $_.Attributes -band (-bnot [IO.FileAttributes]::Hidden) } catch {}
