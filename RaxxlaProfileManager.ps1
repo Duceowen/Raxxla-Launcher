@@ -151,12 +151,9 @@ function Ensure-RaxxlaEdmcSandbox([object]$account, [object]$config) {
     }
     $journal = [string]$account.journal_dir
     if ($journal) { Set-RaxxlaJournalDir $sandboxEdmc $journal }
-    # Preserve auth from main/live if sandbox missing it
-    $liveCfg = Join-Path $live 'config.toml'
-    $sandboxCfg = Join-Path $sandboxEdmc 'config.toml'
-    if ((Test-Path -LiteralPath $liveCfg) -and (Test-Path -LiteralPath $sandboxCfg)) {
-        Preserve-RaxxlaEdmcAuth $liveCfg $sandboxCfg
-    }
+    # Do not copy auth from main live EDMC into per-account sandboxes.
+    # Main live may belong to a different commander; copying it can cause
+    # "customer id doesn't match". Sandbox/profile auth is authoritative.
     return [pscustomobject]@{ SandboxLocalAppData = $sandboxLocal; SandboxEdmcRoot = $sandboxEdmc }
 }
 
