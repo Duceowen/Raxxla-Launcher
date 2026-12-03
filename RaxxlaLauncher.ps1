@@ -18,6 +18,46 @@ $base = $PSScriptRoot
 $launcher = Join-Path $base 'EliteLaunch.ps1'
 $configPath = Join-Path $base 'RaxxlaConfig.json'
 $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+
+function Ensure-RaxxlaConfigDefaults {
+    param([object]$Cfg, [string]$Path)
+    $changed = $false
+    if (-not $Cfg.settings) { $Cfg | Add-Member -NotePropertyName settings -NotePropertyValue ([pscustomobject]@{}) -Force; $changed = $true }
+    $s = $Cfg.settings
+    $defaults = @{
+        last_account = [string]($Cfg.accounts | Select-Object -First 1 -ExpandProperty name)
+        last_mode = 'Auto'
+        last_view = 'Auto'
+        last_store = 'Steam'
+        last_instances = 1
+        selected_tools = @()
+        launch_order = @($Cfg.accounts | ForEach-Object { [string]$_.name })
+        update_policy = 'off'
+        obs_scene = ''
+        obs_scene_collection = ''
+    }
+    foreach ($k in $defaults.Keys) {
+        if (-not ($s.PSObject.Properties.Name -contains $k)) {
+            $s | Add-Member -NotePropertyName $k -NotePropertyValue $defaults[$k] -Force
+            $changed = $true
+        }
+    }
+    # Normalize store values
+    foreach ($a in @($Cfg.accounts)) {
+        if (-not ($a.PSObject.Properties.Name -contains 'store') -or [string]::IsNullOrWhiteSpace([string]$a.store)) {
+            $a | Add-Member -NotePropertyName store -NotePropertyValue 'Steam' -Force; $changed = $true
+        }
+        if (-not ($a.PSObject.Properties.Name -contains 'priority')) {
+            $a | Add-Member -NotePropertyName priority -NotePropertyValue 100 -Force; $changed = $true
+        }
+    }
+    if ($changed) {
+        [IO.File]::WriteAllText($Path, ($Cfg | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+    }
+    return $Cfg
+}
+
+$config = Ensure-RaxxlaConfigDefaults -Cfg $config -Path $configPath
 $settings = $config.settings
 $edup = $settings.edup_exe
 $gameDir = $settings.game_dir
@@ -252,11 +292,11 @@ function Invoke-ObsCrashRecovery {
     } catch { Log ('WARNING: could not dismiss OBS crash recovery: ' + $_.Exception.Message) }
 }
 
-function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
+function Start-RaxxlaTools([string[]]$SelectedTools, [string]$JournalDir) {
     if ($NoTools) { Log 'Companion tool launching disabled.'; return }
-    $names = Get-RaxxlaPresetTools $Name
-    if (-not $names.Count) { Log ('Preset ' + $Name + ': no companion tools.'); return }
-    Log ('Preset ' + $Name + ': ' + ($names -join ', '))
+    $names = @($SelectedTools | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+    if (-not $names.Count) { Log 'No companion tools selected.'; return }
+    Log ('Companions: ' + ($names -join ', '))
 
     if ($JournalDir) { $env:RAXXLA_JOURNAL_DIR = $JournalDir }
     $firefox = [string]$settings.firefox_exe
@@ -309,7 +349,15 @@ function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
             Log ($toolName + ' already running; skipped.')
             continue
         }
-        if ($toolName -eq 'OBS') { Initialize-ObsSettings }
+        if ($toolName -eq 'OBS') {
+            Initialize-ObsSettings
+            $obsScene = ''
+            $obsCollection = ''
+            if ($config.settings.PSObject.Properties['obs_scene']) { $obsScene = [string]$config.settings.obs_scene }
+            if ($config.settings.PSObject.Properties['obs_scene_collection']) { $obsCollection = [string]$config.settings.obs_scene_collection }
+            if ($obsCollection -and $argsLine -notmatch '(?i)(^|\s)--collection(\s|$)') { $argsLine = ($argsLine + ' --collection "' + $obsCollection.Replace('"','') + '"').Trim() }
+            if ($obsScene -and $argsLine -notmatch '(?i)(^|\s)--scene(\s|$)') { $argsLine = ($argsLine + ' --scene "' + $obsScene.Replace('"','') + '"').Trim() }
+        }
 
         try {
             if ($type -eq 'app') {
@@ -333,24 +381,46 @@ function Start-RaxxlaTools([string]$Name, [string]$JournalDir) {
 function Invoke-UpdateCenter([string]$Mode, [string[]]$Targets) {
     Add-Type -AssemblyName System.Windows.Forms
     $preflight = Join-Path $base 'tools\preflight_updates.ps1'
-    if (-not (Test-Path -LiteralPath $preflight)) { [void][Windows.Forms.MessageBox]::Show('Update checker not found.', 'Raxxla'); return }
-    $summary = @()
+    $statusFile = Join-Path $logDir 'update-status.json'
+    $summary = New-Object System.Collections.Generic.List[string]
+    $summary.Add(('Mode: ' + $Mode.ToUpper()))
+    $summary.Add(('Targets: ' + (($Targets -join ', '))))
+    $summary.Add('')
     if ($Mode -eq 'apply' -and ($Targets -contains 'ED-UP')) {
-        Invoke-EdUpUpdate
-        $summary += 'ED-UP update applied if available.'
+        try { Invoke-EdUpUpdate; $summary.Add('[ED-UP] apply/check completed (see log).') } catch { $summary.Add('[ED-UP] ERROR: ' + $_.Exception.Message) }
     }
     $otherTargets = @($Targets | Where-Object { $_ -ne 'ED-UP' })
     if ($otherTargets.Count) {
-        $argsLine = @('-Quiet','-Only',($otherTargets -join ','),'-ConfigPath',(Join-Path $base 'RaxxlaConfig.json'))
-        if ($Mode -eq 'apply') { $argsLine += '-ApplyUpdates' }
-        & $preflight @argsLine
-        $statusFile = Join-Path $logDir 'update-status.json'
-        if (Test-Path -LiteralPath $statusFile) {
-            $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
-            if ($status.Count) { $summary += ('Updates: ' + ($status.Updates -join '; ')) } else { $summary += 'Everything checked is up to date.' }
+        if (-not (Test-Path -LiteralPath $preflight)) {
+            $summary.Add('[preflight] missing: ' + $preflight)
+        } else {
+            $argsLine = @('-Quiet','-Only',($otherTargets -join ','),'-ConfigPath',(Join-Path $base 'RaxxlaConfig.json'))
+            if ($Mode -eq 'apply') { $argsLine += '-ApplyUpdates' }
+            try {
+                & $preflight @argsLine | Out-Null
+                if (Test-Path -LiteralPath $statusFile) {
+                    $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
+                    $checked = [string]$status.Checked
+                    if ($checked) { $summary.Add('Last checked: ' + $checked) }
+                    $updates = @($status.Updates)
+                    if ($updates.Count) {
+                        $summary.Add('Updates/issues found:')
+                        foreach ($u in $updates) { $summary.Add(' - ' + [string]$u) }
+                    } else {
+                        $summary.Add('No updates found for selected targets.')
+                    }
+                } else {
+                    $summary.Add('No update-status.json was written.')
+                }
+            } catch {
+                $summary.Add('[preflight] ERROR: ' + $_.Exception.Message)
+            }
         }
     }
-    [void][Windows.Forms.MessageBox]::Show(($summary -join "`n"), 'Raxxla update center')
+    if (-not $Targets.Count) { $summary.Add('No targets selected.') }
+    $summary.Add('')
+    $summary.Add('Log: ' + (Join-Path $logDir ('preflight-updates-' + (Get-Date -Format 'yyyyMMdd') + '.log')))
+    return ($summary -join "`r`n")
 }
 
 function Show-RaxxlaUpdatesForm {
@@ -361,7 +431,7 @@ function Show-RaxxlaUpdatesForm {
 
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Raxxla - Updates'
-    $form.Size = New-Object System.Drawing.Size(460, 390)
+    $form.Size = New-Object System.Drawing.Size(720, 560)
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedDialog'
     $form.MaximizeBox = $false
@@ -372,45 +442,169 @@ function Show-RaxxlaUpdatesForm {
     $font = New-Object System.Drawing.Font('Consolas', 10)
 
     $note = New-Object System.Windows.Forms.Label
-    $note.Text = "Check is safe. Apply only affects tools with verified updaters.`nEDMC plugins and third-party apps are check-only with download links."
-    $note.Left=20; $note.Top=18; $note.Width=400; $note.Height=45; $note.Font=$font
+    $note.Text = "Select targets, then Check or Apply. Apply is only safe for verified updaters (ED-UP/EDHM/UI where supported). EDMC plugins and most companion apps are check-only."
+    $note.Left=20; $note.Top=14; $note.Width=660; $note.Height=34; $note.Font=$font
     $form.Controls.Add($note)
 
     $list = New-Object System.Windows.Forms.CheckedListBox
-    $list.Left=20; $list.Top=70; $list.Width=400; $list.Height=190; $list.Font=$font
-    foreach($i in @('ED-UP','EDMC plugins','EDHM UI','EDHM 2DMigoto','Companion apps')){ [void]$list.Items.Add($i) }
+    $list.Left=20; $list.Top=54; $list.Width=300; $list.Height=220; $list.Font=$font; $list.CheckOnClick=$true
+    foreach($i in @('ED-UP','EDMC plugins','EDHM UI','EDHM 2DMigoto','Companion apps')){ [void]$list.Items.Add($i); $list.SetItemChecked($list.Items.Count-1, $true) }
     $form.Controls.Add($list)
 
+    $statusBox = New-Object System.Windows.Forms.TextBox
+    $statusBox.Left=330; $statusBox.Top=54; $statusBox.Width=350; $statusBox.Height=220; $statusBox.Multiline=$true; $statusBox.ScrollBars='Vertical'; $statusBox.ReadOnly=$true; $statusBox.Font=$font
+    $statusBox.BackColor = [System.Drawing.Color]::FromArgb(12,20,24)
+    $statusBox.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $statusFile = Join-Path $logDir 'update-status.json'
+    if (Test-Path -LiteralPath $statusFile) {
+        try {
+            $s = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
+            $statusBox.Text = "Last checked: $($s.Checked)`r`nUpdates: $(@($s.Updates).Count)`r`n" + ((@($s.Updates) | ForEach-Object { ' - ' + $_ }) -join "`r`n")
+        } catch { $statusBox.Text = 'Could not read previous update status.' }
+    } else {
+        $statusBox.Text = 'No previous update check found.'
+    }
+    $form.Controls.Add($statusBox)
+
+    $logBox = New-Object System.Windows.Forms.TextBox
+    $logBox.Left=20; $logBox.Top=286; $logBox.Width=660; $logBox.Height=170; $logBox.Multiline=$true; $logBox.ScrollBars='Both'; $logBox.ReadOnly=$true; $logBox.Font=$font
+    $logBox.BackColor = [System.Drawing.Color]::FromArgb(12,20,24)
+    $logBox.ForeColor = [System.Drawing.Color]::FromArgb(200,255,200)
+    $logBox.Text = 'Ready.'
+    $form.Controls.Add($logBox)
+
     $check = New-Object System.Windows.Forms.Button
-    $check.Text='CHECK SELECTED'; $check.Left=20; $check.Top=280; $check.Width=140; $check.Height=36; $check.Font=$font
+    $check.Text='CHECK'; $check.Left=20; $check.Top=468; $check.Width=110; $check.Height=36; $check.Font=$font
     $check.add_Click({
-        $script:UpdateMode='check'
-        $script:UpdateTargets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $script:UpdateTargets += [string]$list.Items[$i] } }
-        $form.Close()
+        $targets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $targets += [string]$list.Items[$i] } }
+        $logBox.Text = 'Checking...'; $form.Refresh()
+        $result = Invoke-UpdateCenter 'check' $targets
+        $logBox.Text = $result
+        $statusFile2 = Join-Path $logDir 'update-status.json'
+        if (Test-Path -LiteralPath $statusFile2) {
+            try { $s = Get-Content -LiteralPath $statusFile2 -Raw | ConvertFrom-Json; $statusBox.Text = "Last checked: $($s.Checked)`r`nUpdates: $(@($s.Updates).Count)`r`n" + ((@($s.Updates) | ForEach-Object { ' - ' + $_ }) -join "`r`n") } catch {}
+        }
     })
     $apply = New-Object System.Windows.Forms.Button
-    $apply.Text='APPLY SAFE UPDATES'; $apply.Left=170; $apply.Top=280; $apply.Width=180; $apply.Height=36; $apply.Font=$font
+    $apply.Text='APPLY SAFE'; $apply.Left=140; $apply.Top=468; $apply.Width=130; $apply.Height=36; $apply.Font=$font
     $apply.add_Click({
-        $script:UpdateMode='apply'
-        $script:UpdateTargets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $script:UpdateTargets += [string]$list.Items[$i] } }
-        $form.Close()
+        $targets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $targets += [string]$list.Items[$i] } }
+        $confirm = [Windows.Forms.MessageBox]::Show("Apply safe updates for:`n`n$($targets -join ', ')`n`nEDMC plugins and most companion apps are check-only.", 'Raxxla Updates', [Windows.Forms.MessageBoxButtons]::OKCancel, [Windows.Forms.MessageBoxIcon]::Warning)
+        if ($confirm -ne [Windows.Forms.DialogResult]::OK) { return }
+        $logBox.Text = 'Applying safe updates...'; $form.Refresh()
+        $result = Invoke-UpdateCenter 'apply' $targets
+        $logBox.Text = $result
+        $statusFile2 = Join-Path $logDir 'update-status.json'
+        if (Test-Path -LiteralPath $statusFile2) {
+            try { $s = Get-Content -LiteralPath $statusFile2 -Raw | ConvertFrom-Json; $statusBox.Text = "Last checked: $($s.Checked)`r`nUpdates: $(@($s.Updates).Count)`r`n" + ((@($s.Updates) | ForEach-Object { ' - ' + $_ }) -join "`r`n") } catch {}
+        }
     })
-    $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Text='CLOSE'; $cancel.Left=360; $cancel.Top=280; $cancel.Width=60; $cancel.Height=36; $cancel.Font=$font
-    $cancel.add_Click({ $script:UpdateMode='cancel'; $form.Close() })
-    $form.Controls.AddRange(@($check,$apply,$cancel))
+    $openLog = New-Object System.Windows.Forms.Button
+    $openLog.Text='OPEN LOG'; $openLog.Left=280; $openLog.Top=468; $openLog.Width=110; $openLog.Height=36; $openLog.Font=$font
+    $openLog.add_Click({ $p = Join-Path $logDir ('preflight-updates-' + (Get-Date -Format 'yyyyMMdd') + '.log'); if (Test-Path -LiteralPath $p) { Start-Process notepad.exe -ArgumentList ('"' + $p + '"') } else { [Windows.Forms.MessageBox]::Show('No log file yet.', 'Raxxla Updates') } })
+    $close = New-Object System.Windows.Forms.Button
+    $close.Text='CLOSE'; $close.Left=570; $close.Top=468; $close.Width=110; $close.Height=36; $close.Font=$font
+    $close.add_Click({ $form.Close() })
+    $form.Controls.AddRange(@($check,$apply,$openLog,$close))
     [void]$form.ShowDialog()
     $form.Dispose()
-    if ($script:UpdateMode -ne 'cancel' -and $script:UpdateTargets.Count) { Invoke-UpdateCenter $script:UpdateMode $script:UpdateTargets }
 }
 
+
+function Show-RaxxlaAccountsForm {
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = 'Raxxla Accounts / Launch Targets'
+    $f.Size = New-Object System.Drawing.Size(760, 420)
+    $f.StartPosition = 'CenterScreen'
+    $f.FormBorderStyle = 'FixedDialog'
+    $f.MaximizeBox = $false
+    $f.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
+    $f.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $font = New-Object System.Drawing.Font('Consolas', 10)
+
+    $list = New-Object System.Windows.Forms.ListBox
+    $list.Left=16; $list.Top=16; $list.Width=220; $list.Height=300; $list.Font=$font
+    $f.Controls.Add($list)
+
+    $fields = @{}
+    $y = 16
+    foreach ($label in @('Name','Store','Launcher','Arguments')) {
+        $l = New-Object System.Windows.Forms.Label; $l.Text=$label; $l.Left=250; $l.Top=$y; $l.Width=90; $l.Font=$font; $f.Controls.Add($l)
+        if ($label -eq 'Store') {
+            $c = New-Object System.Windows.Forms.ComboBox; $c.Left=340; $c.Top=$y; $c.Width=380; $c.DropDownStyle='DropDownList'; $c.Font=$font
+            foreach($i in @('Steam','Epic','Frontier','Microsoft Store')){ [void]$c.Items.Add($i) }; $c.SelectedIndex=0
+            $f.Controls.Add($c); $fields[$label]=$c; $y += 34
+        } else {
+            $t = New-Object System.Windows.Forms.TextBox; $t.Left=340; $t.Top=$y; $t.Width=380; $t.Font=$font; $f.Controls.Add($t); $fields[$label]=$t; $y += 34
+        }
+    }
+
+    $refresh = {
+        $list.Items.Clear()
+        foreach ($a in @($config.accounts)) { [void]$list.Items.Add([string]$a.name) }
+        if ($list.Items.Count -gt 0 -and $list.SelectedIndex -lt 0) { $list.SelectedIndex = 0 }
+    }
+    $loadSelected = {
+        $i = $list.SelectedIndex; if ($i -lt 0) { return }
+        $a = $config.accounts[$i]
+        $fields['Name'].Text = [string]$a.name
+        $store = [string]$a.store; if (@('Steam','Epic','Frontier','Microsoft Store') -contains $store) { $fields['Store'].SelectedItem = $store } else { $fields['Store'].SelectedIndex = 0 }
+        $fields['Launcher'].Text = [string]$a.launcher
+        $fields['Arguments'].Text = [string]$a.arguments
+    }
+    $list.add_SelectedIndexChanged($loadSelected)
+
+    $saveBtn = New-Object System.Windows.Forms.Button; $saveBtn.Text='SAVE'; $saveBtn.Left=340; $saveBtn.Top=170; $saveBtn.Width=90; $saveBtn.Height=34; $saveBtn.Font=$font
+    $saveBtn.add_Click({
+        $i = $list.SelectedIndex; if ($i -lt 0) { return }
+        $a = $config.accounts[$i]
+        $a.name = [string]$fields['Name'].Text
+        $a.store = [string]$fields['Store'].SelectedItem
+        $a.launcher = [string]$fields['Launcher'].Text
+        $a.arguments = [string]$fields['Arguments'].Text
+        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+        & $refresh; $list.SelectedIndex = [Math]::Min($i, $list.Items.Count-1); & $loadSelected
+    })
+    $f.Controls.Add($saveBtn)
+
+    $addBtn = New-Object System.Windows.Forms.Button; $addBtn.Text='ADD'; $addBtn.Left=440; $addBtn.Top=170; $addBtn.Width=90; $addBtn.Height=34; $addBtn.Font=$font
+    $addBtn.add_Click({
+        $new = [pscustomobject]@{ name='New Account'; store='Steam'; launcher=''; arguments='/edo /autorun /autoquit'; edmc_profile=''; journal_dir=''; priority=100 }
+        $config.accounts += $new
+        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+        & $refresh; $list.SelectedIndex = $list.Items.Count-1
+    })
+    $f.Controls.Add($addBtn)
+
+    $removeBtn = New-Object System.Windows.Forms.Button; $removeBtn.Text='REMOVE'; $removeBtn.Left=540; $removeBtn.Top=170; $removeBtn.Width=90; $removeBtn.Height=34; $removeBtn.Font=$font
+    $removeBtn.add_Click({
+        $i = $list.SelectedIndex; if ($i -lt 0 -or $config.accounts.Count -le 1) { return }
+        $name = [string]$config.accounts[$i].name
+        $config.accounts = @($config.accounts | Where-Object { $_.name -ne $name })
+        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+        & $refresh
+    })
+    $f.Controls.Add($removeBtn)
+
+    $close = New-Object System.Windows.Forms.Button; $close.Text='CLOSE'; $close.Left=640; $close.Top=170; $close.Width=80; $close.Height=34; $close.Font=$font; $close.add_Click({ $f.Close() }); $f.Controls.Add($close)
+
+    $help = New-Object System.Windows.Forms.Label
+    $help.Left=250; $help.Top=220; $help.Width=470; $help.Height=90; $help.Font=$font
+    $help.Text = "Configure one account per store/copy. Launch order is set in main GUI.`nLauncher should point to MinEdLauncher.exe or store launcher.`nMinEdLauncher args are auto-normalized by store when missing."
+    $f.Controls.Add($help)
+
+    & $refresh; & $loadSelected
+    [void]$f.ShowDialog(); $f.Dispose()
+}
 function Show-RaxxlaGui {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     $script:GuiResult = 'cancel'
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Raxxla Launcher'
-    $form.Size = New-Object System.Drawing.Size(520, 620)
+    $form.Size = New-Object System.Drawing.Size(540, 720)
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedDialog'
     $form.MaximizeBox = $false
@@ -420,17 +614,28 @@ function Show-RaxxlaGui {
     if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
     $font = New-Object System.Drawing.Font('Consolas', 11)
 
+    $s = $config.settings
+    $savedAccount = if ($s.PSObject.Properties['last_account']) { [string]$s.last_account } else { $Account }
+    $savedMode = if ($s.PSObject.Properties['last_mode']) { [string]$s.last_mode } else { $Mode }
+    $savedView = if ($s.PSObject.Properties['last_view']) { [string]$s.last_view } else { $View }
+    $savedStore = if ($s.PSObject.Properties['last_store']) { [string]$s.last_store } else { $Store }
+    $savedInstances = if ($s.PSObject.Properties['last_instances']) { [int]$s.last_instances } else { [int]$Instances }
+    $savedTools = @()
+    if ($s.PSObject.Properties['selected_tools']) { $savedTools = @($s.selected_tools) }
+    $savedObsScene = if ($s.PSObject.Properties['obs_scene']) { [string]$s.obs_scene } else { '' }
+    $savedObsCollection = if ($s.PSObject.Properties['obs_scene_collection']) { [string]$s.obs_scene_collection } else { '' }
+
     $y = 24
     function Add-Label($text, $yPos) {
         $l = New-Object System.Windows.Forms.Label
-        $l.Text = $text; $l.Left=20; $l.Top=$yPos; $l.Width=110; $l.Font=$font
+        $l.Text = $text; $l.Left=20; $l.Top=$yPos; $l.Width=120; $l.Font=$font
         $form.Controls.Add($l)
     }
-    function Add-Combo($name, $items, $yPos, [int]$selected=0) {
+    function Add-Combo($name, $items, $yPos) {
         $c = New-Object System.Windows.Forms.ComboBox
-        $c.Name=$name; $c.Left=135; $c.Top=$yPos; $c.Width=250; $c.DropDownStyle='DropDownList'; $c.Font=$font
+        $c.Name=$name; $c.Left=145; $c.Top=$yPos; $c.Width=360; $c.DropDownStyle='DropDownList'; $c.Font=$font
         foreach($i in $items){ [void]$c.Items.Add($i) }
-        $c.SelectedIndex=$selected
+        if ($c.Items.Count -gt 0) { $c.SelectedIndex = 0 }
         $form.Controls.Add($c)
         return $c
     }
@@ -438,113 +643,153 @@ function Show-RaxxlaGui {
     Add-Label 'Account' $y
     $accountNames = @($config.accounts | ForEach-Object { $_.name })
     $accountCombo = Add-Combo 'Account' $accountNames $y
-    if ($Account -and $accountNames -contains $Account) { $accountCombo.SelectedItem = $Account }
+    if ($savedAccount -and $accountNames -contains $savedAccount) { $accountCombo.SelectedItem = $savedAccount }
     $y += 38
 
     Add-Label 'Controls' $y
-    $controlCombo = Add-Combo 'Controls' @('Auto','Sticks','Gamepad','KeyboardMouse') $y
-    if (@('Auto','Sticks','Gamepad','KeyboardMouse') -contains $Mode) { $controlCombo.SelectedItem = $Mode }
+    $controlItems = @('Auto','Sticks','Gamepad','KeyboardMouse')
+    $controlCombo = Add-Combo 'Controls' $controlItems $y
+    if ($controlItems -contains $savedMode) { $controlCombo.SelectedItem = $savedMode }
     $y += 38
 
-    Add-Label 'View' $y
-    $viewCombo = Add-Combo 'View' @('Auto','Flat','VR') $y
-    $viewCombo.SelectedItem = $View
+    Add-Label 'Display' $y
+    $viewItems = @('Auto','Monitor','HMD')
+    $viewCombo = Add-Combo 'Display' $viewItems $y
+    $viewMapToUi = @{ 'Auto'='Auto'; 'Flat'='Monitor'; 'VR'='HMD'; 'Monitor'='Monitor'; 'HMD'='HMD' }
+    $viewUi = if ($viewMapToUi.ContainsKey($savedView)) { $viewMapToUi[$savedView] } else { 'Auto' }
+    $viewCombo.SelectedItem = $viewUi
     $y += 38
 
     Add-Label 'Store' $y
-    $storeCombo = Add-Combo 'Store' @('Steam','Epic','Frontier') $y
-    $storeCombo.SelectedItem = $Store
+    $storeItems = @('Steam','Epic','Frontier','Microsoft Store')
+    $storeCombo = Add-Combo 'Store' $storeItems $y
+    if ($storeItems -contains $savedStore) { $storeCombo.SelectedItem = $savedStore }
     $y += 38
 
-    Add-Label 'Instances' $y
+    Add-Label 'Game copies' $y
     $numInstances = New-Object System.Windows.Forms.NumericUpDown
-    $numInstances.Left=135; $numInstances.Top=$y; $numInstances.Width=250; $numInstances.Minimum=1; $numInstances.Maximum=4; $numInstances.Value=[decimal]$Instances; $numInstances.Font=$font
+    $numInstances.Left=145; $numInstances.Top=$y; $numInstances.Width=360; $numInstances.Minimum=1; $numInstances.Maximum=4; $numInstances.Value=[decimal][Math]::Min([Math]::Max($savedInstances,1),4); $numInstances.Font=$font
     $form.Controls.Add($numInstances)
     $y += 40
 
-    Add-Label 'Preset' $y
-    $presetNames = @($config.presets.PSObject.Properties.Name)
-    $presetCombo = Add-Combo 'Preset' $presetNames $y
-    if ($presetNames -contains $Preset) { $presetCombo.SelectedItem = $Preset }
-    $y += 38
+    $orderLabel = New-Object System.Windows.Forms.Label
+    $orderLabel.Text = 'Launch order'; $orderLabel.Left=20; $orderLabel.Top=$y; $orderLabel.Width=120; $orderLabel.Font=$font
+    $form.Controls.Add($orderLabel)
+    $orderList = New-Object System.Windows.Forms.ListBox
+    $orderList.Left=145; $orderList.Top=$y; $orderList.Width=260; $orderList.Height=70; $orderList.Font=$font
+    $savedOrder = @()
+    if ($s.PSObject.Properties['launch_order']) { $savedOrder = @($s.launch_order) }
+    $allAccounts = @($config.accounts | ForEach-Object { [string]$_.name })
+    foreach ($n in $savedOrder) { if ($allAccounts -contains $n -and -not $orderList.Items.Contains($n)) { [void]$orderList.Items.Add($n) } }
+    foreach ($n in $allAccounts) { if (-not $orderList.Items.Contains($n)) { [void]$orderList.Items.Add($n) } }
+    $form.Controls.Add($orderList)
+    $upBtn = New-Object System.Windows.Forms.Button
+    $upBtn.Text='Up'; $upBtn.Left=415; $upBtn.Top=$y; $upBtn.Width=90; $upBtn.Height=32; $upBtn.Font=$font
+    $upBtn.add_Click({
+        $i = $orderList.SelectedIndex
+        if ($i -gt 0) { $item = $orderList.Items[$i]; $orderList.Items.RemoveAt($i); $orderList.Items.Insert($i-1, $item); $orderList.SelectedIndex = $i-1 }
+    })
+    $form.Controls.Add($upBtn)
+    $downBtn = New-Object System.Windows.Forms.Button
+    $downBtn.Text='Down'; $downBtn.Left=415; $downBtn.Top=($y+38); $downBtn.Width=90; $downBtn.Height=32; $downBtn.Font=$font
+    $downBtn.add_Click({
+        $i = $orderList.SelectedIndex
+        if ($i -ge 0 -and $i -lt ($orderList.Items.Count - 1)) { $item = $orderList.Items[$i]; $orderList.Items.RemoveAt($i); $orderList.Items.Insert($i+1, $item); $orderList.SelectedIndex = $i+1 }
+    })
+    $form.Controls.Add($downBtn)
+    $y += 80
 
     $toolLabel = New-Object System.Windows.Forms.Label
-    $toolLabel.Text = 'Companions'; $toolLabel.Left = 20; $toolLabel.Top = $y; $toolLabel.Width = 110; $toolLabel.Font = $font
+    $toolLabel.Text = 'Companions'; $toolLabel.Left = 20; $toolLabel.Top = $y; $toolLabel.Width = 120; $toolLabel.Font = $font
     $form.Controls.Add($toolLabel)
 
     $toolList = New-Object System.Windows.Forms.CheckedListBox
-    $toolList.Left = 135; $toolList.Top = $y; $toolList.Width = 350; $toolList.Height = 155; $toolList.Font = $font
+    $toolList.Left = 145; $toolList.Top = $y; $toolList.Width = 360; $toolList.Height = 140; $toolList.CheckOnClick = $true; $toolList.Font = $font
     foreach ($t in @($config.tools)) { if ($t.type -notin @('url','update')) { [void]$toolList.Items.Add([string]$t.name) } }
-    $form.Controls.Add($toolList)
-
-    $script:UpdatingToolChecks = $false
-    function Set-RaxxlaPresetChecks([string]$PresetName) {
-        if (-not $PresetName) { return }
-        $script:UpdatingToolChecks = $true
-        $wanted = @()
-        $prop = $config.presets.PSObject.Properties[$PresetName]
-        if ($prop) { $wanted = @($prop.Value) }
-        for ($i = 0; $i -lt $toolList.Items.Count; $i++) {
-            $toolList.SetItemChecked($i, ($wanted -contains [string]$toolList.Items[$i]))
-        }
-        $script:UpdatingToolChecks = $false
+    for ($i = 0; $i -lt $toolList.Items.Count; $i++) {
+        $name = [string]$toolList.Items[$i]
+        $toolList.SetItemChecked($i, ($savedTools -contains $name))
     }
-    $presetCombo.add_SelectedIndexChanged({ Set-RaxxlaPresetChecks $presetCombo.SelectedItem })
-    $toolList.add_ItemCheck({
-        if (-not $script:UpdatingToolChecks -and $presetCombo.SelectedItem -ne 'Custom') {
-            $script:UpdatingToolChecks = $true
-            $presetCombo.SelectedItem = 'Custom'
-            $script:UpdatingToolChecks = $false
-        }
-    })
-    Set-RaxxlaPresetChecks $presetCombo.SelectedItem
-    $y += 165
+    $form.Controls.Add($toolList)
+    $y += 150
+
+    Add-Label 'OBS scene' $y
+    $obsSceneBox = New-Object System.Windows.Forms.TextBox
+    $obsSceneBox.Left=145; $obsSceneBox.Top=$y; $obsSceneBox.Width=360; $obsSceneBox.Font=$font; $obsSceneBox.Text=$savedObsScene
+    $form.Controls.Add($obsSceneBox)
+    $y += 34
+
+    Add-Label 'OBS collection' $y
+    $obsCollectionBox = New-Object System.Windows.Forms.TextBox
+    $obsCollectionBox.Left=145; $obsCollectionBox.Top=$y; $obsCollectionBox.Width=360; $obsCollectionBox.Font=$font; $obsCollectionBox.Text=$savedObsCollection
+    $form.Controls.Add($obsCollectionBox)
+    $y += 38
 
     $status = New-Object System.Windows.Forms.Label
-    $status.Left=20; $status.Top=$y; $status.Width=460; $status.Height=50; $status.Font=$font
+    $status.Left=20; $status.Top=$y; $status.Width=485; $status.Height=55; $status.Font=$font
     $ready = @($config.accounts | Where-Object { $_.edmc_profile -and (Test-Path -LiteralPath $_.edmc_profile) }).Count
-    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nPreset chooses companion tools. Custom uses the checked list.`nSHORTCUTS recreates both desktop icons. SAVE EDMC PROFILE snapshots the selected account."
+    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nChecked companions are saved and restored on next launch.`nDisplay: Monitor = flat screen, HMD = VR headset."
     $form.Controls.Add($status)
     $y += 62
 
     $launch = New-Object System.Windows.Forms.Button
-    $launch.Text='LAUNCH ELITE'; $launch.Left=20; $launch.Top=$y; $launch.Width=160; $launch.Height=36; $launch.Font=$font
+    $launch.Text='LAUNCH'; $launch.Left=20; $launch.Top=$y; $launch.Width=120; $launch.Height=36; $launch.Font=$font
     $launch.add_Click({
+        $viewMapFromUi = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
         $script:GuiAccount = $accountCombo.SelectedItem
         $script:GuiMode = $controlCombo.SelectedItem
-        $script:GuiView = $viewCombo.SelectedItem
+        $script:GuiView = $viewMapFromUi[[string]$viewCombo.SelectedItem]
         $script:GuiStore = $storeCombo.SelectedItem
         $script:GuiInstances = [int]$numInstances.Value
-        $script:GuiPreset = $presetCombo.SelectedItem
+        $script:GuiPreset = 'Custom'
         $script:GuiTools = @($toolList.CheckedItems)
+        $script:GuiLaunchOrder = @($orderList.Items)
+        $script:GuiObsScene = [string]$obsSceneBox.Text
+        $script:GuiObsCollection = [string]$obsCollectionBox.Text
+        Save-RaxxlaGuiSettings @{
+            last_account = [string]$script:GuiAccount
+            last_mode = [string]$script:GuiMode
+            last_view = [string]$script:GuiView
+            last_store = [string]$script:GuiStore
+            last_instances = [int]$script:GuiInstances
+            selected_tools = @($script:GuiTools)
+            launch_order = @($script:GuiLaunchOrder)
+            obs_scene = [string]$script:GuiObsScene
+            obs_scene_collection = [string]$script:GuiObsCollection
+        }
         $script:GuiResult = 'launch'
         $form.Close()
     })
     $form.Controls.Add($launch)
 
     $update = New-Object System.Windows.Forms.Button
-    $update.Text='UPDATES'; $update.Left=190; $update.Top=$y; $update.Width=120; $update.Height=36; $update.Font=$font
+    $update.Text='UPDATES'; $update.Left=150; $update.Top=$y; $update.Width=110; $update.Height=36; $update.Font=$font
     $update.add_Click({ $script:GuiResult='updates'; $form.Close() })
     $form.Controls.Add($update)
 
     $shortcuts = New-Object System.Windows.Forms.Button
-    $shortcuts.Text='SHORTCUTS'; $shortcuts.Left=320; $shortcuts.Top=$y; $shortcuts.Width=180; $shortcuts.Height=36; $shortcuts.Font=$font
+    $shortcuts.Text='SHORTCUTS'; $shortcuts.Left=270; $shortcuts.Top=$y; $shortcuts.Width=120; $shortcuts.Height=36; $shortcuts.Font=$font
     $shortcuts.add_Click({ $script:GuiResult='shortcuts'; $form.Close() })
     $form.Controls.Add($shortcuts)
 
-    $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Text='CANCEL'; $cancel.Left=320; $cancel.Top=($y + 44); $cancel.Width=80; $cancel.Height=36; $cancel.Font=$font
-    $cancel.add_Click({ $script:GuiResult='cancel'; $form.Close() })
-    $form.Controls.Add($cancel)
+    $accountsBtn = New-Object System.Windows.Forms.Button
+    $accountsBtn.Text='ACCOUNTS'; $accountsBtn.Left=400; $accountsBtn.Top=$y; $accountsBtn.Width=105; $accountsBtn.Height=36; $accountsBtn.Font=$font
+    $accountsBtn.add_Click({ $script:GuiResult='accounts'; $form.Close() })
+    $form.Controls.Add($accountsBtn)
 
     $saveProfile = New-Object System.Windows.Forms.Button
-    $saveProfile.Text='SAVE EDMC PROFILE'; $saveProfile.Left=20; $saveProfile.Top=($y + 44); $saveProfile.Width=290; $saveProfile.Height=36; $saveProfile.Font=$font
+    $saveProfile.Text='SAVE EDMC'; $saveProfile.Left=20; $saveProfile.Top=($y + 44); $saveProfile.Width=120; $saveProfile.Height=36; $saveProfile.Font=$font
     $saveProfile.add_Click({
         $script:GuiAccount = $accountCombo.SelectedItem
         $script:GuiResult='saveprofile'
         $form.Close()
     })
     $form.Controls.Add($saveProfile)
+
+    $cancel = New-Object System.Windows.Forms.Button
+    $cancel.Text='CANCEL'; $cancel.Left=400; $cancel.Top=($y + 44); $cancel.Width=105; $cancel.Height=36; $cancel.Font=$font
+    $cancel.add_Click({ $script:GuiResult='cancel'; $form.Close() })
+    $form.Controls.Add($cancel)
 
     [void]$form.ShowDialog()
     $form.Dispose()
@@ -657,19 +902,54 @@ if ($Gui) {
     if ($script:GuiResult -eq 'update') { Invoke-EdUpUpdate; return }
     if ($script:GuiResult -eq 'updates') { Show-RaxxlaUpdatesForm; return }
     if ($script:GuiResult -eq 'shortcuts') {
-        $setupScript = Join-Path $base 'Setup-Raxxla.ps1'
-        try {
-            if (Test-Path -LiteralPath $setupScript) {
-                & $setupScript -InstallDir $base -ShortcutsOnly
-                [void][Windows.Forms.MessageBox]::Show('Desktop shortcuts are ready. Look for Raxxla and Raxxla Quick Launch.', 'Raxxla Launcher')
-                Log 'Recreated desktop shortcuts from GUI.'
-            } else {
-                [void][Windows.Forms.MessageBox]::Show('Setup-Raxxla.ps1 was not found.', 'Raxxla shortcuts')
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        $sf = New-Object System.Windows.Forms.Form
+        $sf.Text = 'Raxxla Shortcut Builder'
+        $sf.Size = New-Object System.Drawing.Size(520, 360)
+        $sf.StartPosition = 'CenterScreen'
+        $sf.FormBorderStyle = 'FixedDialog'
+        $sf.MaximizeBox = $false
+        $sf.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
+        $sf.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+        $font2 = New-Object System.Drawing.Font('Consolas', 10)
+        $y2 = 16
+        function Add-L2($t,$y){ $l=New-Object System.Windows.Forms.Label; $l.Text=$t; $l.Left=16; $l.Top=$y; $l.Width=130; $l.Font=$font2; $sf.Controls.Add($l) }
+        function Add-C2($items,$y){ $c=New-Object System.Windows.Forms.ComboBox; $c.Left=150; $c.Top=$y; $c.Width=330; $c.DropDownStyle='DropDownList'; $c.Font=$font2; foreach($i in $items){[void]$c.Items.Add($i)}; if($c.Items.Count){$c.SelectedIndex=0}; $sf.Controls.Add($c); return $c }
+        Add-L2 'Type' $y2; $typeC = Add-C2 @('Quick Launch','GUI','Both') $y2; $y2 += 34
+        Add-L2 'Account' $y2; $acctC = Add-C2 @(@($config.accounts | ForEach-Object { [string]$_.name })) $y2; $y2 += 34
+        Add-L2 'Store' $y2; $storeC = Add-C2 @('Steam','Epic','Frontier','Microsoft Store') $y2; $y2 += 34
+        Add-L2 'Display' $y2; $viewC = Add-C2 @('Auto','Monitor','HMD') $y2; $y2 += 34
+        Add-L2 'Game copies' $y2; $instN = New-Object System.Windows.Forms.NumericUpDown; $instN.Left=150; $instN.Top=$y2; $instN.Width=330; $instN.Minimum=1; $instN.Maximum=4; $instN.Value=1; $instN.Font=$font2; $sf.Controls.Add($instN); $y2 += 34
+        Add-L2 'Controls' $y2; $ctrlC = Add-C2 @('Auto','Sticks','Gamepad','KeyboardMouse') $y2; $y2 += 34
+        Add-L2 'Shortcut name' $y2; $nameT = New-Object System.Windows.Forms.TextBox; $nameT.Left=150; $nameT.Top=$y2; $nameT.Width=330; $nameT.Font=$font2; $nameT.Text='Raxxla Quick Launch'; $sf.Controls.Add($nameT); $y2 += 44
+        $ok = New-Object System.Windows.Forms.Button; $ok.Text='CREATE'; $ok.Left=150; $ok.Top=$y2; $ok.Width=120; $ok.Height=34; $ok.Font=$font2
+        $ok.add_Click({
+            $modeMap = @{ 'Quick Launch'='quick'; 'GUI'='gui'; 'Both'='both' }
+            $viewMap = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
+            $sm = $modeMap[[string]$typeC.SelectedItem]
+            $sv = $viewMap[[string]$viewC.SelectedItem]
+            $setupScript = Join-Path $base 'Setup-Raxxla.ps1'
+            try {
+                if (Test-Path -LiteralPath $setupScript) {
+                    & $setupScript -InstallDir $base -ShortcutsOnly -ShortcutMode $sm -ShortcutAccount ([string]$acctC.SelectedItem) -ShortcutStore ([string]$storeC.SelectedItem) -ShortcutView $sv -ShortcutInstances ([int]$instN.Value) -ShortcutControlMode ([string]$ctrlC.SelectedItem) -ShortcutName ([string]$nameT.Text)
+                    [void][Windows.Forms.MessageBox]::Show("Shortcut created ($sm).", 'Raxxla')
+                    $sf.Close()
+                } else {
+                    [void][Windows.Forms.MessageBox]::Show('Setup-Raxxla.ps1 was not found.', 'Raxxla')
+                }
+            } catch {
+                [void][Windows.Forms.MessageBox]::Show(('Could not create shortcut: ' + $_.Exception.Message), 'Raxxla')
             }
-        } catch {
-            Log ('ERROR: shortcut creation failed: ' + $_.Exception.Message)
-            [void][Windows.Forms.MessageBox]::Show(('Could not create shortcuts: ' + $_.Exception.Message), 'Raxxla shortcuts')
-        }
+        })
+        $cancelB = New-Object System.Windows.Forms.Button; $cancelB.Text='CANCEL'; $cancelB.Left=280; $cancelB.Top=$y2; $cancelB.Width=120; $cancelB.Height=34; $cancelB.Font=$font2; $cancelB.add_Click({ $sf.Close() })
+        $sf.Controls.AddRange(@($ok,$cancelB))
+        [void]$sf.ShowDialog(); $sf.Dispose()
+        return
+    }
+
+    if ($script:GuiResult -eq 'accounts') {
+        Show-RaxxlaAccountsForm
         return
     }
     if ($script:GuiResult -eq 'saveprofile') {
@@ -687,8 +967,13 @@ if ($Gui) {
     $View = $script:GuiView
     $Store = $script:GuiStore
     $Instances = $script:GuiInstances
-    if ($script:GuiPreset) { $Preset = $script:GuiPreset }
     if ($null -ne $script:GuiTools) { $Tools = @($script:GuiTools) }
+}
+
+if ($null -eq $Tools -or @($Tools).Count -eq 0) {
+    $savedTools = @()
+    if ($config.settings.PSObject.Properties['selected_tools']) { $savedTools = @($config.settings.selected_tools) }
+    if ($savedTools.Count -gt 0) { $Tools = $savedTools }
 }
 
 Log 'BEGIN Raxxla Launcher'
@@ -755,33 +1040,94 @@ try {
     Set-ModernOverlayStandalone -Enabled $vr -Logger { param($s) Log ('OVERLAY: ' + $s) }
 } catch { Log ('WARNING: overlay mode failed: ' + $_.Exception.Message) }
 
-if ($Instances -eq 1) {
+# Resolve launch targets in priority order. For multi-copy, move to next account/store entry.
+$launchOrder = @()
+if ($config.settings.PSObject.Properties['launch_order']) { $launchOrder = @($config.settings.launch_order) }
+$orderedAccounts = @()
+foreach ($n in $launchOrder) {
+    $m = @($config.accounts | Where-Object { $_.name -eq $n } | Select-Object -First 1)
+    if ($m.Count -and -not ($orderedAccounts | Where-Object { $_.name -eq $m[0].name }).Count) { $orderedAccounts += $m[0] }
+}
+foreach ($a in @($config.accounts)) {
+    if (-not ($orderedAccounts | Where-Object { $_.name -eq $a.name }).Count) { $orderedAccounts += $a }
+}
+# Ensure selected account is first for primary launch.
+$selectedFirst = @($orderedAccounts | Where-Object { $_.name -eq $accountRecord[0].name })
+$rest = @($orderedAccounts | Where-Object { $_.name -ne $accountRecord[0].name })
+$orderedAccounts = @($selectedFirst + $rest)
+
+function Test-RaxxlaLaunchTarget([object]$t) {
+    $exe = [string]$t.launcher
+    if ([string]::IsNullOrWhiteSpace($exe)) { return $false }
+    if ($exe -match '^steam://') { return $true }
+    return (Test-Path -LiteralPath $exe)
+}
+
+function Resolve-RaxxlaLaunchArgs([object]$t) {
+    $exe = [string]$t.launcher
+    $argsLine = [string]$t.arguments
+    $storeNorm = [string]$t.store
+    $isMinEd = ($exe -match 'MinEdLauncher\.exe$')
+    if ($isMinEd -and [string]::IsNullOrWhiteSpace($argsLine)) {
+        switch ($storeNorm) {
+            'Steam' { $argsLine = '/steam /edo /autorun /autoquit' }
+            'Epic' { $argsLine = '/epic /edo /autorun /autoquit' }
+            'Frontier' { $argsLine = '/frontier /edo /autorun /autoquit' }
+            default { $argsLine = '/edo /autorun /autoquit' }
+        }
+    } elseif ($isMinEd -and $argsLine -notmatch '(?i)(^|\s)/(steam|epic|frontier)(\s|$)') {
+        switch ($storeNorm) {
+            'Steam' { $argsLine = ($argsLine + ' /steam').Trim() }
+            'Epic' { $argsLine = ($argsLine + ' /epic').Trim() }
+            'Frontier' { $argsLine = ($argsLine + ' /frontier').Trim() }
+            default { }
+        }
+    }
+    return $argsLine
+}
+
+$launchTargets = @()
+foreach ($a in $orderedAccounts) {
+    if ($launchTargets.Count -ge $Instances) { break }
+    if (Test-RaxxlaLaunchTarget $a) {
+        $launchTargets += $a
+    } else {
+        Log ('Skipping launch target "' + [string]$a.name + '" (store=' + [string]$a.store + '): launcher missing/invalid: ' + [string]$a.launcher)
+    }
+}
+if ($launchTargets.Count -lt $Instances) {
+    Log ("WARNING: requested $Instances game copies but only $($launchTargets.Count) valid distinct account/store targets available. Configure additional accounts in RaxxlaConfig.json and launch_order.")
+}
+
+$owned = @()
+if ($launchTargets.Count -le 1) {
     & $launcher -Controller $chosen 2>&1 | ForEach-Object { Write-Output $_; Log $_ }
 } else {
-    Log 'Multi-instance mode: starting store clients directly; binds left untouched.'
-    $owned = @()
-    for ($i = 0; $i -lt $Instances; $i++) {
-        $exe = [string]$accountRecord[0].launcher
-        $argsLine = [string]$accountRecord[0].arguments
-        if (Test-Path -LiteralPath $exe) {
+    Log ('Multi-copy launch: ' + (($launchTargets | ForEach-Object { [string]$_.name + '[' + [string]$_.store + ']' }) -join ' -> '))
+    # First target gets full EliteLaunch treatment (binds/TARGET/MinEdLauncher flow).
+    & $launcher -Controller $chosen 2>&1 | ForEach-Object { Write-Output $_; Log $_ }
+    # Additional targets: launch their configured store/launcher directly.
+    for ($i = 1; $i -lt $launchTargets.Count; $i++) {
+        $t = $launchTargets[$i]
+        $exe = [string]$t.launcher
+        $storeNorm = [string]$t.store
+        $argsLine = Resolve-RaxxlaLaunchArgs $t
+        if ($storeNorm -eq 'Microsoft Store') {
+            Log ('WARNING: Microsoft Store multi-copy support is limited/untested; attempting launch for ' + $t.name)
+        }
+        Log ('Launching additional copy ' + ($i+1) + '/' + $launchTargets.Count + ': ' + $t.name + ' [' + $storeNorm + '] -> ' + $exe + ' ' + $argsLine)
+        if ($exe -match '^steam://') {
+            $p = Start-Process -FilePath $exe -PassThru
+        } else {
             $p = Start-Process -FilePath $exe -ArgumentList $argsLine -PassThru
-            if ($p) { $owned += $p.Id; Log ('Started client pid=' + $p.Id) }
         }
-    }
-    foreach ($tool in @($edmcExe,$ccExe)) {
-        if (Test-Path -LiteralPath $tool) {
-            $p = Start-Process -FilePath $tool -PassThru
-            if ($p) { $owned += $p.Id; Log ('Started tool pid=' + $p.Id) }
-        }
-    }
-    if ($vr -and (Test-Path -LiteralPath $obsExe)) {
-        $p = Start-Process -FilePath $obsExe -ArgumentList '--startreplaybuffer','--minimize-to-tray','--profile','"Elite VR 16x9"','--collection','"Elite VR"' -PassThru
-        if ($p) { $owned += $p.Id; Log ('Started OBS pid=' + $p.Id) }
+        if ($p) { $owned += $p.Id; Log ('Started client pid=' + $p.Id) }
+        Start-Sleep -Seconds 2
     }
 }
 
 Start-Sleep -Seconds 2
-Start-RaxxlaTools -Name $Preset -JournalDir ([string]$accountRecord[0].journal_dir)
+Start-RaxxlaTools -SelectedTools @($Tools) -JournalDir ([string]$accountRecord[0].journal_dir)
 
 if ($profilePath -or $owned.Count) {
     $watcherArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watcherPath + '" -Pids "' + ($owned -join ',') + '"'
