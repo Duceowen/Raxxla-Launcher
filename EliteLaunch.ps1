@@ -394,6 +394,28 @@ try{
     Log 'Companion tools are managed by RaxxlaLauncher (preset selection).'
     Assert-GameClosed
     if($PrepareOnly){Log 'PREPARE ONLY: bindings and TARGET prepared; caller must launch the game command.';return}
+    # MinEdLauncher /steam mode requires the Steam client to be running.
+    $needsSteam = ($config.GameArguments -match '(?i)(^|\s)/steam(\s|$)') -or ($config.GameTarget -match '(?i)MinEdLauncher')
+    if ($needsSteam -and -not (Get-Process steam -ErrorAction SilentlyContinue)) {
+        $steamExe = $null
+        try { $steamExe = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamExe -ErrorAction SilentlyContinue).SteamExe } catch {}
+        if (-not $steamExe) {
+            try { $sp = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue).SteamPath; if ($sp) { $steamExe = Join-Path $sp 'steam.exe' } } catch {}
+        }
+        if (-not $steamExe) { $steamExe = 'C:\Program Files (x86)\Steam\steam.exe' }
+        if (Test-Path -LiteralPath $steamExe) {
+            Log ('Steam not running; starting: ' + $steamExe)
+            Start-Process -FilePath $steamExe | Out-Null
+            $steamDeadline = (Get-Date).AddSeconds(60)
+            while ((Get-Date) -lt $steamDeadline) {
+                if (Get-Process steam -ErrorAction SilentlyContinue) { break }
+                Start-Sleep -Seconds 2
+            }
+            if (Get-Process steam -ErrorAction SilentlyContinue) { Log 'Steam process detected.' } else { Log 'WARNING: Steam did not appear within 60 seconds.' }
+        } else {
+            Log ('WARNING: Steam not running and steam.exe not found at ' + $steamExe)
+        }
+    }
     Log ('Launching existing Steam route: '+$config.GameTarget+' '+$config.GameArguments)
     Start-Process -FilePath $config.GameTarget -ArgumentList $config.GameArguments -WorkingDirectory $config.GameWorkingDirectory
     # Keep concurrent shortcut invocations out while Steam starts the game/launcher.
