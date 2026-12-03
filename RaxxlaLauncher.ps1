@@ -35,6 +35,8 @@ function Ensure-RaxxlaConfigDefaults {
         update_policy = 'off'
         obs_scene = ''
         obs_scene_collection = ''
+        skip_intro_videos = $false
+        edup_install_prompted = $false
     }
     foreach ($k in $defaults.Keys) {
         if (-not ($s.PSObject.Properties.Name -contains $k)) {
@@ -51,10 +53,30 @@ function Ensure-RaxxlaConfigDefaults {
             $a | Add-Member -NotePropertyName priority -NotePropertyValue 100 -Force; $changed = $true
         }
     }
+    # Migrate away from removed OKB/HWiNFO artifacts
+    if ($Cfg.tools) {
+        $before = @($Cfg.tools).Count
+        $Cfg.tools = @($Cfg.tools | Where-Object { $_.name -notin @('OpenKneeboard','HWiNFO','HWiNFO64') })
+        if (@($Cfg.tools).Count -ne $before) { $changed = $true }
+    }
+    if ($Cfg.presets) {
+        foreach ($p in @($Cfg.presets.PSObject.Properties)) {
+            $arr = @($p.Value)
+            $filtered = @($arr | Where-Object { $_ -notin @('OpenKneeboard','HWiNFO','HWiNFO64') })
+            if ($filtered.Count -ne $arr.Count) { $p.Value = $filtered; $changed = $true }
+        }
+    }
     if ($changed) {
         [IO.File]::WriteAllText($Path, ($Cfg | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
     }
     return $Cfg
+}
+
+function Save-RaxxlaGuiSettings([hashtable]$Values) {
+    foreach ($k in $Values.Keys) {
+        $config.settings | Add-Member -NotePropertyName $k -NotePropertyValue $Values[$k] -Force
+    }
+    [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
 }
 
 $config = Ensure-RaxxlaConfigDefaults -Cfg $config -Path $configPath
@@ -194,6 +216,47 @@ function Invoke-EdUpUpdate {
             if (Test-Newer $newest $current) { Apply-EdUpPayload $newest }
         }
     } catch { Log ('WARNING: ED-UP update failed: ' + $_.Exception.Message) }
+}
+
+function Get-RaxxlaMoviesDir([string]$GameDir) {
+    if ([string]::IsNullOrWhiteSpace($GameDir)) { return $null }
+    foreach ($c in @(
+        (Join-Path $GameDir 'Products\elite-dangerous-odyssey-64\Movies'),
+        (Join-Path $GameDir 'Products\elite-dangerous-64\Movies')
+    )) { if (Test-Path -LiteralPath $c) { return $c } }
+    return $null
+}
+
+function Set-RaxxlaIntroVideosSkip([bool]$Enable, [string]$GameDir) {
+    $movies = Get-RaxxlaMoviesDir $GameDir
+    if (-not $movies) { Log 'SKIP-VIDEOS: Movies dir not found; skipped.'; return }
+    $targets = @('FrontEnd0.webm','FrontEnd1.webm','FrontEndA.webm','Ident_Frontier_Arena.webm','Ident_Frontier_EliteHorizons.webm','Ident_Frontier_EliteNeutral.webm','intro_temp.webm','SalvationFinale.webm','TWStargoid.webm','UPDATE_14_INTRO.webm')
+    foreach ($t in $targets) {
+        $p = Join-Path $movies $t
+        $bak = $p + '.raxxla_skip'
+        if ($Enable) {
+            if (Test-Path -LiteralPath $p) { try { Move-Item -LiteralPath $p -Destination $bak -Force; Log ('SKIP-VIDEOS: disabled ' + $t) } catch { Log ('SKIP-VIDEOS WARN: ' + $_.Exception.Message) } }
+        } else {
+            if ((Test-Path -LiteralPath $bak) -and -not (Test-Path -LiteralPath $p)) { try { Move-Item -LiteralPath $bak -Destination $p -Force; Log ('SKIP-VIDEOS: restored ' + $t) } catch { Log ('SKIP-VIDEOS WARN: ' + $_.Exception.Message) } }
+        }
+    }
+}
+
+function Ensure-EdUpInstalledOrPrompt {
+    if (Test-Path -LiteralPath $edup) { return $true }
+    $s = $config.settings
+    $prompted = $false
+    if ($s.PSObject.Properties['edup_install_prompted']) { $prompted = [bool]$s.edup_install_prompted }
+    if ($prompted) { return $false }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms | Out-Null
+        $msg = "ED-UP is not installed.`n`nED-UP can improve Elite Dangerous visuals and, with proper tuning, can help performance/FPS.`n`nInstall/learn about ED-UP now? (You can also use Raxxla's intro-video skip option without ED-UP.)"
+        $res = [System.Windows.Forms.MessageBox]::Show($msg, 'ED-UP not installed', 'YesNo', 'Question')
+        $s | Add-Member -NotePropertyName edup_install_prompted -NotePropertyValue $true -Force
+        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+        if ($res -eq 'Yes') { Start-Process 'https://github.com/ED-UP/ED-UP' | Out-Null }
+    } catch { Log ('ED-UP prompt failed: ' + $_.Exception.Message) }
+    return $false
 }
 
 function Invoke-RaxxlaPreflight([switch]$Apply) {
@@ -723,7 +786,13 @@ function Show-RaxxlaGui {
     $obsCollectionBox = New-Object System.Windows.Forms.TextBox
     $obsCollectionBox.Left=145; $obsCollectionBox.Top=$y; $obsCollectionBox.Width=360; $obsCollectionBox.Font=$font; $obsCollectionBox.Text=$savedObsCollection
     $form.Controls.Add($obsCollectionBox)
-    $y += 38
+    $y += 34
+
+    $skipIntroCb = New-Object System.Windows.Forms.CheckBox
+    $skipIntroCb.Text = 'Skip intro videos (works without ED-UP)'
+    $skipIntroCb.Left=145; $skipIntroCb.Top=$y; $skipIntroCb.Width=360; $skipIntroCb.Font=$font; $skipIntroCb.Checked=$savedSkipIntro
+    $form.Controls.Add($skipIntroCb)
+    $y += 30
 
     $status = New-Object System.Windows.Forms.Label
     $status.Left=20; $status.Top=$y; $status.Width=485; $status.Height=55; $status.Font=$font
@@ -746,6 +815,7 @@ function Show-RaxxlaGui {
         $script:GuiLaunchOrder = @($orderList.Items)
         $script:GuiObsScene = [string]$obsSceneBox.Text
         $script:GuiObsCollection = [string]$obsCollectionBox.Text
+        $script:GuiSkipIntro = [bool]$skipIntroCb.Checked
         Save-RaxxlaGuiSettings @{
             last_account = [string]$script:GuiAccount
             last_mode = [string]$script:GuiMode
@@ -756,6 +826,7 @@ function Show-RaxxlaGui {
             launch_order = @($script:GuiLaunchOrder)
             obs_scene = [string]$script:GuiObsScene
             obs_scene_collection = [string]$script:GuiObsCollection
+            skip_intro_videos = [bool]$script:GuiSkipIntro
         }
         $script:GuiResult = 'launch'
         $form.Close()
@@ -1023,6 +1094,11 @@ if (-not $NoUpdate) {
     if ($policy -eq 'auto') { Invoke-EdUpUpdate; Invoke-RaxxlaPreflight -Apply }
     elseif ($policy -eq 'check') { Invoke-RaxxlaPreflight }
 }
+
+# Optional: skip intro videos (works with or without ED-UP)
+if ([bool]$config.settings.skip_intro_videos) { Set-RaxxlaIntroVideosSkip -Enable $true -GameDir $gameDir }
+# Offer ED-UP install once if missing (ED-UP can improve visuals and help FPS with proper tuning)
+if ($Gui) { [void](Ensure-EdUpInstalledOrPrompt) }
 
 # EDMC account isolation: full snapshot swap (config, plugins, data, logs).
 Initialize-RaxxlaProfiles $config
