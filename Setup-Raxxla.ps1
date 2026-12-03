@@ -2,7 +2,14 @@
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Raxxla-Full'),
     [switch]$NoShortcuts,
-    [switch]$ShortcutsOnly
+    [switch]$ShortcutsOnly,
+    [ValidateSet('both','quick','gui')][string]$ShortcutMode = 'both',
+    [string]$ShortcutAccount = '',
+    [ValidateSet('Steam','Epic','Frontier','Microsoft Store')][string]$ShortcutStore = 'Steam',
+    [ValidateSet('Auto','Flat','VR','Monitor','HMD')][string]$ShortcutView = 'Auto',
+    [int]$ShortcutInstances = 1,
+    [ValidateSet('Auto','Sticks','Gamepad','KeyboardMouse')][string]$ShortcutControlMode = 'Auto',
+    [string]$ShortcutName = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +35,7 @@ function Get-GameDir {
 }
 
 function New-RaxxlaShortcuts {
+    param([string]$Mode = 'both')
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $ws = Join-Path $env:SystemRoot 'System32\wscript.exe'
     $vbs = Join-Path $InstallDir 'Launch-Raxxla.vbs'
@@ -35,8 +43,6 @@ function New-RaxxlaShortcuts {
     $desktop = [Environment]::GetFolderPath('Desktop')
     $w = New-Object -ComObject WScript.Shell
 
-    # The VBScript wrapper runs PowerShell with no console window. If it is
-    # missing, fall back to a plain hidden PowerShell call.
     if (Test-PathSafe $vbs) {
         $target = $ws
         $prefix = '"' + $vbs + '" '
@@ -45,23 +51,43 @@ function New-RaxxlaShortcuts {
         $prefix = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'RaxxlaLauncher.ps1') + '" '
     }
 
-    $s = $w.CreateShortcut((Join-Path $desktop 'Raxxla.lnk'))
-    $s.TargetPath = $target
-    $s.Arguments = $prefix + '-Gui'
-    $s.WorkingDirectory = $InstallDir
-    $s.Description = 'Raxxla Launcher - full control panel'
-    if (Test-PathSafe $icon) { $s.IconLocation = $icon + ',0' }
-    $s.Save()
+    $viewArg = $ShortcutView
+    if ($viewArg -eq 'Monitor') { $viewArg = 'Flat' }
+    if ($viewArg -eq 'HMD') { $viewArg = 'VR' }
+    $storeArg = $ShortcutStore
+    $instArg = [Math]::Min([Math]::Max([int]$ShortcutInstances,1),4)
+    $ctrlArg = $ShortcutControlMode
+    $acctArg = $ShortcutAccount
 
-    $q = $w.CreateShortcut((Join-Path $desktop 'Raxxla Quick Launch.lnk'))
-    $q.TargetPath = $target
-    $q.Arguments = $prefix + '-Mode Auto -View Auto -Store Steam -Instances 1 -Preset Minimal -NoUpdate'
-    $q.WorkingDirectory = $InstallDir
-    $q.Description = 'Raxxla Quick Launch - silent minimal launch'
-    if (Test-PathSafe $icon) { $q.IconLocation = $icon + ',0' }
-    $q.Save()
+    if ($Mode -in @('both','gui')) {
+        $guiName = if ($ShortcutName -and $Mode -eq 'gui') { $ShortcutName } else { 'Raxxla' }
+        $pGui = Join-Path $desktop ($guiName + '.lnk')
+        if (Test-Path -LiteralPath $pGui) { Remove-Item -LiteralPath $pGui -Force -ErrorAction SilentlyContinue }
+        $s = $w.CreateShortcut($pGui)
+        $s.TargetPath = $target
+        $s.Arguments = $prefix + '-Gui'
+        $s.WorkingDirectory = $InstallDir
+        $s.Description = 'Raxxla Launcher - full control panel'
+        if (Test-PathSafe $icon) { $s.IconLocation = $icon + ',0' }
+        $s.Save()
+    }
 
-    Write-Host 'Desktop shortcuts created (Raxxla, Raxxla Quick Launch).'
+    if ($Mode -in @('both','quick')) {
+        $quickName = if ($ShortcutName -and $Mode -eq 'quick') { $ShortcutName } else { 'Raxxla Quick Launch' }
+        $pQuick = Join-Path $desktop ($quickName + '.lnk')
+        if (Test-Path -LiteralPath $pQuick) { Remove-Item -LiteralPath $pQuick -Force -ErrorAction SilentlyContinue }
+        $q = $w.CreateShortcut($pQuick)
+        $q.TargetPath = $target
+        $args = '-Mode ' + $ctrlArg + ' -View ' + $viewArg + ' -Store ' + $storeArg + ' -Instances ' + $instArg + ' -NoUpdate'
+        if ($acctArg) { $args = '-Account "' + $acctArg.Replace('"','') + '" ' + $args }
+        $q.Arguments = $prefix + $args
+        $q.WorkingDirectory = $InstallDir
+        $q.Description = 'Raxxla Quick Launch - ' + $storeArg + ' / ' + $viewArg + ' / ' + $instArg + ' copy(s)'
+        if (Test-PathSafe $icon) { $q.IconLocation = $icon + ',0' }
+        $q.Save()
+    }
+
+    Write-Host ("Desktop shortcuts created: " + $Mode)
 }
 
 function Set-RaxxlaFolderClean {
@@ -79,7 +105,7 @@ function Set-RaxxlaFolderClean {
 }
 
 if ($ShortcutsOnly) {
-    New-RaxxlaShortcuts
+    New-RaxxlaShortcuts -Mode $ShortcutMode
     return
 }
 
@@ -99,7 +125,6 @@ if (-not $launcher -and $steam) { $launcher = 'steam://launch/359320' }
 $edmc = Find-FirstPath @('C:\Program Files (x86)\EDMarketConnector\EDMarketConnector.exe','C:\Program Files\EDMarketConnector\EDMarketConnector.exe',(Join-Path $env:LOCALAPPDATA 'Programs\EDMarketConnector\EDMarketConnector.exe'))
 $firefox = Find-FirstPath @('C:\Program Files\Mozilla Firefox\firefox.exe','C:\Program Files (x86)\Mozilla Firefox\firefox.exe',(Join-Path $env:LOCALAPPDATA 'Mozilla Firefox\firefox.exe'))
 $obs = Find-FirstPath @((Join-Path $steam 'steamapps\common\OBS Studio\bin\64bit\obs64.exe'),'C:\Program Files\OBS Studio\bin\64bit\obs64.exe')
-$openKb = Find-FirstPath @('C:\Program Files\OpenKneeboard\bin\OpenKneeboardApp.exe',(Join-Path $env:LOCALAPPDATA 'Programs\OpenKneeboard\bin\OpenKneeboardApp.exe'))
 $edhmUi = Find-FirstPath @((Join-Path $env:LOCALAPPDATA 'EDHM-UI-V3\EDHM-UI-V3.exe'),(Join-Path $env:LOCALAPPDATA 'Programs\EDHM-UI-V3\EDHM-UI-V3.exe'))
 $observatory = Find-FirstPath @('C:\Program Files\Elite Observatory\ObservatoryCore.exe',(Join-Path $env:LOCALAPPDATA 'ObservatoryCore\ObservatoryCore.exe'))
 $edup = Find-FirstPath @((Join-Path $env:LOCALAPPDATA 'EDUP\launcher\ed-up-launcher.exe'),'C:\Program Files\EDUP\launcher\ed-up-launcher.exe')
@@ -123,7 +148,6 @@ $tools = @(
     @{ name='EDJP'; type='exe'; path=''; args=''; workdir=''; url='https://edjp.colacube.net/' }
     @{ name='EDOMH'; type='exe'; path=''; args=''; workdir=''; url='https://edomh.nl/'; repo='jixxed/ed-odyssey-materials-helper' }
     @{ name='EDCoPilot'; type='exe'; path=$edCopilot; args=''; workdir=''; url='https://www.razzafrag.com/' }
-    @{ name='OpenKneeboard'; type='exe'; path=$openKb; args=''; workdir=''; url='https://openkneeboard.com/'; repo='OpenKneeboard/OpenKneeboard' }
     @{ name='OBS'; type='exe'; path=$obs; args='--startreplaybuffer --minimize-to-tray --disable-shutdown-check'; workdir=$(if($obs){Split-Path -Parent $obs}else{''}); url='https://obsproject.com/'; repo='obsproject/obs-studio' }
     @{ name='EDHaptics'; type='install'; path=(Join-Path $InstallDir 'Install-EDHaptics.ps1'); args=''; workdir=''; url='https://github.com/ED-Haptics/ED-Haptics' }
     @{ name='Inara'; type='url'; path=''; args=''; url='https://inara.cz/' }
@@ -149,6 +173,10 @@ $raxxlaConfig = [ordered]@{
         auto_update_companions = $false
         update_policy = 'off'
         default_preset = 'Minimal'
+        obs_scene = ''
+        obs_scene_collection = ''
+        selected_tools = @()
+        launch_order = @()
         launcher_exe = $launcher
         launcher_args = $(if($launcher -like '*MinEdLauncher.exe*'){'/edo /autorun /autoquit'}else{''})
         edmc_files = @('config.toml','eddn_queue-v1.db','master_plugin_list.json','modules.json','ships.json','edmcoverlay.log')
@@ -160,7 +188,7 @@ $raxxlaConfig = [ordered]@{
         Core = @('EDMC')
         Exploration = @('EDMC','Observatory','SrvSurvey','EDJP','EDOMH')
         SRV = @('EDMC','SrvSurvey','EDOMH')
-        VR = @('EDMC','OpenKneeboard','OBS')
+        VR = @('EDMC','OBS')
         EDCoPilot = @('EDCoPilot')
         Custom = @()
     }
