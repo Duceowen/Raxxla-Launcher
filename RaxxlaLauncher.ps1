@@ -617,8 +617,6 @@ function Show-RaxxlaUpdatesForm {
     $close.Text='CLOSE'; $close.Left=570; $close.Top=468; $close.Width=110; $close.Height=36; $close.Font=$font
     $close.add_Click({ $form.Close() })
     $form.Controls.AddRange(@($check,$apply,$openLog,$close))
-    $card.SendToBack()
-    $header.BringToFront()
     [void]$form.ShowDialog()
     $form.Dispose()
 }
@@ -1056,6 +1054,23 @@ function Show-RaxxlaGui {
     $cancel.add_Click({ $script:GuiResult='cancel'; $form.Close() })
     $form.Controls.Add($cancel)
 
+    $form.add_FormClosing({
+        try {
+            $viewMapFromUi = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
+            Save-RaxxlaGuiSettings @{
+                last_account = [string]$accountCombo.SelectedItem
+                last_mode = [string]$controlCombo.SelectedItem
+                last_view = [string]$viewMapFromUi[[string]$viewCombo.SelectedItem]
+                last_store = [string]$storeCombo.SelectedItem
+                last_instances = [int]$numInstances.Value
+                selected_tools = @($toolList.CheckedItems | ForEach-Object { ([string]$_) -replace ' \(install\)$','' })
+                launch_order = @($orderList.Items)
+                obs_scene = [string]$obsSceneBox.Text
+                obs_scene_collection = [string]$obsCollectionBox.Text
+                skip_intro_videos = [bool]$skipIntroCb.Checked
+            }
+        } catch {}
+    })
     $card.SendToBack()
     $header.BringToFront()
     [void]$form.ShowDialog()
