@@ -370,9 +370,25 @@ try{
     if($DryRun){Log 'DRY RUN: variant installed; TARGET and game launch skipped.';return}
     if((-not $skipBinds) -and (-not (Get-Process TARGETGUI -ErrorAction SilentlyContinue))){
         Log ('Starting TARGET profile: '+$config.TargetProfile)
-        Start-Process -FilePath $config.TargetGui -ArgumentList ('-r "'+$config.TargetProfile+'"') -WorkingDirectory $config.TargetWorkingDirectory -WindowStyle Hidden
-        Log 'Waiting 5 seconds for TARGET virtual-device initialization.'
-        Start-Sleep -Seconds 5
+        $tgProc = Start-Process -FilePath $config.TargetGui -ArgumentList ('-r "'+$config.TargetProfile+'"') -WorkingDirectory $config.TargetWorkingDirectory -WindowStyle Hidden -PassThru
+        try {
+            if (-not ('RaxxlaWin32' -as [type])) {
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class RaxxlaWin32 {
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+}
+"@ -ErrorAction SilentlyContinue
+            }
+            for ($i=0; $i -lt 20; $i++) {
+                Start-Sleep -Milliseconds 250
+                Get-Process TARGETGUI -ErrorAction SilentlyContinue | ForEach-Object {
+                    try { $_.Refresh(); if ($_.MainWindowHandle -ne [IntPtr]::Zero) { [RaxxlaWin32]::ShowWindowAsync($_.MainWindowHandle, 0) | Out-Null } } catch {}
+                }
+            }
+        } catch { Log ('WARNING: TARGETGUI hide failed: ' + $_.Exception.Message) }
+        Log 'TARGETGUI launched hidden.'
     }else{Log 'TARGETGUI already running; leaving its current profile unchanged; skipping 5 second wait.'}
     # Per-mode graphics profile: VR profile when SteamVR (vrserver/vrmonitor) is running, flat otherwise.
     # Runs before Steam starts the game; Set-EliteGraphicsProfile.ps1 refuses to touch anything if the game is already running.
