@@ -37,6 +37,7 @@ function Ensure-RaxxlaConfigDefaults {
         obs_scene_collection = ''
         skip_intro_videos = $false
         edup_install_prompted = $false
+        edup_tuning_profile = ''
     }
     foreach ($k in $defaults.Keys) {
         if (-not ($s.PSObject.Properties.Name -contains $k)) {
@@ -763,15 +764,16 @@ function Show-RaxxlaGui {
     $y += 80
 
     $toolLabel = New-Object System.Windows.Forms.Label
-    $toolLabel.Text = 'Companions'; $toolLabel.Left = 20; $toolLabel.Top = $y; $toolLabel.Width = 120; $toolLabel.Font = $font
+    $toolLabel.Text = 'Optional tools'; $toolLabel.Left = 20; $toolLabel.Top = $y; $toolLabel.Width = 120; $toolLabel.Font = $font
     $form.Controls.Add($toolLabel)
 
     $toolList = New-Object System.Windows.Forms.CheckedListBox
     $toolList.Left = 145; $toolList.Top = $y; $toolList.Width = 360; $toolList.Height = 140; $toolList.CheckOnClick = $true; $toolList.Font = $font
-    foreach ($t in @($config.tools)) { if ($t.type -notin @('url','update')) { [void]$toolList.Items.Add([string]$t.name) } }
+    foreach ($t in @($config.tools)) { if ($t.type -notin @('url','update')) { $label=[string]$t.name; if ($t.type -eq 'install') { $label += ' (install)' }; [void]$toolList.Items.Add($label) } }
     for ($i = 0; $i -lt $toolList.Items.Count; $i++) {
         $name = [string]$toolList.Items[$i]
-        $toolList.SetItemChecked($i, ($savedTools -contains $name))
+        $raw = $name -replace ' \(install\)$',''
+        $toolList.SetItemChecked($i, ($savedTools -contains $name -or $savedTools -contains $raw))
     }
     $form.Controls.Add($toolList)
     $y += 150
@@ -797,7 +799,7 @@ function Show-RaxxlaGui {
     $status = New-Object System.Windows.Forms.Label
     $status.Left=20; $status.Top=$y; $status.Width=485; $status.Height=55; $status.Font=$font
     $ready = @($config.accounts | Where-Object { $_.edmc_profile -and (Test-Path -LiteralPath $_.edmc_profile) }).Count
-    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nChecked companions are saved and restored on next launch.`nDisplay: Monitor = flat screen, HMD = VR headset."
+    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)`nChecked optional tools/installs are saved and run on launch.`nDisplay: Monitor = flat screen, HMD = VR headset."
     $form.Controls.Add($status)
     $y += 62
 
@@ -811,7 +813,7 @@ function Show-RaxxlaGui {
         $script:GuiStore = $storeCombo.SelectedItem
         $script:GuiInstances = [int]$numInstances.Value
         $script:GuiPreset = 'Custom'
-        $script:GuiTools = @($toolList.CheckedItems)
+        $script:GuiTools = @($toolList.CheckedItems | ForEach-Object { ([string]$_) -replace ' \(install\)$','' })
         $script:GuiLaunchOrder = @($orderList.Items)
         $script:GuiObsScene = [string]$obsSceneBox.Text
         $script:GuiObsCollection = [string]$obsCollectionBox.Text
