@@ -1125,10 +1125,14 @@ function Switch-RaxxlaAccountLive([object]$AccountRecord, [object]$Config) {
         if ($edmc.Count) {
             Log ('Closing EDMC pid(s) before profile switch: ' + ($edmc.Id -join ','))
             foreach ($p in $edmc) { try { [void]$p.CloseMainWindow() } catch {} }
-            Start-Sleep -Seconds 3
-            $still = @(Get-Process -Name EDMarketConnector -ErrorAction SilentlyContinue)
+            $deadline = (Get-Date).AddMilliseconds(1500)
+            do {
+                Start-Sleep -Milliseconds 200
+                $still = @(Get-Process -Name EDMarketConnector -ErrorAction SilentlyContinue)
+            } while ($still.Count -and (Get-Date) -lt $deadline)
             if ($still.Count) {
                 $still | Stop-Process -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 200
                 Log 'Force-closed EDMC after graceful close timed out.'
             }
         }
