@@ -1079,8 +1079,24 @@ function Show-RaxxlaGui {
             obs_scene_collection = [string]$script:GuiObsCollection
             skip_intro_videos = [bool]$script:GuiSkipIntro
         }
-        $script:GuiResult='saveprofile'
-        $form.Close()
+        try {
+            $saveProfile.Enabled = $false
+            $status.Text = 'Saving EDMC profile...'
+            $form.Refresh()
+            Initialize-RaxxlaProfiles $config
+            $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
+            if ($selected.Count -and $selected[0].edmc_profile) {
+                $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config
+                $status.Text = "Saved EDMC profile for $($script:GuiAccount).`nSettings saved."
+                Log ('Saved EDMC profile: ' + $saved)
+            } else {
+                $status.Text = "No EDMC profile path for $($script:GuiAccount).`nSettings saved."
+            }
+        } catch {
+            $status.Text = 'Save EDMC failed: ' + $_.Exception.Message
+        } finally {
+            $saveProfile.Enabled = $true
+        }
     })
     $form.Controls.Add($saveProfile)
 
