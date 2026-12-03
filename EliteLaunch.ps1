@@ -370,7 +370,7 @@ try{
     if($DryRun){Log 'DRY RUN: variant installed; TARGET and game launch skipped.';return}
     if((-not $skipBinds) -and (-not (Get-Process TARGETGUI -ErrorAction SilentlyContinue))){
         Log ('Starting TARGET profile: '+$config.TargetProfile)
-        Start-Process -FilePath $config.TargetGui -ArgumentList ('-r "'+$config.TargetProfile+'"') -WorkingDirectory $config.TargetWorkingDirectory
+        Start-Process -FilePath $config.TargetGui -ArgumentList ('-r "'+$config.TargetProfile+'"') -WorkingDirectory $config.TargetWorkingDirectory -WindowStyle Hidden
         Log 'Waiting 5 seconds for TARGET virtual-device initialization.'
         Start-Sleep -Seconds 5
     }else{Log 'TARGETGUI already running; leaving its current profile unchanged; skipping 5 second wait.'}
