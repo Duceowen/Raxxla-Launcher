@@ -617,6 +617,8 @@ function Show-RaxxlaUpdatesForm {
     $close.Text='CLOSE'; $close.Left=570; $close.Top=468; $close.Width=110; $close.Height=36; $close.Font=$font
     $close.add_Click({ $form.Close() })
     $form.Controls.AddRange(@($check,$apply,$openLog,$close))
+    $card.SendToBack()
+    $header.BringToFront()
     [void]$form.ShowDialog()
     $form.Dispose()
 }
