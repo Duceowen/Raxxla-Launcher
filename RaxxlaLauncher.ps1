@@ -1151,6 +1151,41 @@ function Show-RaxxlaGui {
     })
     $form.Controls.Add($saveProfile)
 
+    $resetSandbox = New-Object System.Windows.Forms.Button
+    $resetSandbox.Text='RESET SANDBOX'; $resetSandbox.Left=160; $resetSandbox.Top=($y + 50); $resetSandbox.Width=150; $resetSandbox.Height=40
+    Style-Button $resetSandbox 'danger'
+    $resetSandbox.add_Click({
+        $script:GuiAccount = $accountCombo.SelectedItem
+        $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
+        if (-not $selected.Count) { $status.Text = 'No account selected.'; return }
+        $acct = $selected[0]
+        $confirm = [System.Windows.Forms.MessageBox]::Show(
+            "Reset EDMC sandbox for $($acct.name)?`n`nThis closes EDMC and deletes its sandboxed data for this account. Next launch will reseed from the account profile.",
+            'Reset EDMC Sandbox', 'YesNo', 'Warning')
+        if ($confirm -ne 'Yes') { return }
+        try {
+            $resetSandbox.Enabled = $false
+            $status.Text = 'Resetting EDMC sandbox...'
+            $form.Refresh()
+            $edmc = @(Get-Process -Name EDMarketConnector -ErrorAction SilentlyContinue)
+            if ($edmc.Count) {
+                foreach ($p in $edmc) { try { $p.CloseMainWindow() | Out-Null } catch {} }
+                Start-Sleep -Milliseconds 1500
+                $still = @(Get-Process -Name EDMarketConnector -ErrorAction SilentlyContinue)
+                foreach ($p in $still) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {} }
+            }
+            $removed = Reset-RaxxlaEdmcSandbox $acct $config
+            $status.Text = "Reset EDMC sandbox for $($acct.name).`nNext launch will reseed from profile."
+            Log ('Reset EDMC sandbox: ' + $removed)
+        } catch {
+            $status.Text = 'Reset sandbox failed: ' + $_.Exception.Message
+            Log ('ERROR: Reset EDMC sandbox failed: ' + $_.Exception.Message)
+        } finally {
+            $resetSandbox.Enabled = $true
+        }
+    })
+    $form.Controls.Add($resetSandbox)
+
     $cancel = New-Object System.Windows.Forms.Button
     $cancel.Text='CANCEL'; $cancel.Left=415; $cancel.Top=($y + 50); $cancel.Width=120; $cancel.Height=40
     Style-Button $cancel 'danger'

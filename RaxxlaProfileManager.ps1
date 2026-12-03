@@ -166,3 +166,18 @@ function Save-RaxxlaProfileFromSandbox([object]$account, [object]$config) {
     if ($profile) { Copy-RaxxlaState ([string]$sandbox.SandboxEdmcRoot) $profile $config }
     return $profile
 }
+
+function Reset-RaxxlaEdmcSandbox([object]$account, [object]$config) {
+    $sandboxLocal = Get-RaxxlaEdmcSandboxLocalAppData $account $config
+    $base = Join-Path $env:LOCALAPPDATA 'Raxxla-Full\edmc-sandboxes'
+    # Safety: only delete inside the expected sandbox root
+    $fullBase = [IO.Path]::GetFullPath($base)
+    $fullTarget = [IO.Path]::GetFullPath($sandboxLocal)
+    if (-not $fullTarget.StartsWith($fullBase, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to reset sandbox outside $fullBase"
+    }
+    if (Test-Path -LiteralPath $fullTarget) {
+        Remove-Item -LiteralPath $fullTarget -Recurse -Force
+    }
+    return $fullTarget
+}
