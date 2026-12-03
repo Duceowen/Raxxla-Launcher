@@ -541,31 +541,30 @@ function Show-RaxxlaUpdatesForm {
     $script:UpdateTargets = @()
 
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'Raxxla - Updates'
-    $form.Size = New-Object System.Drawing.Size(720, 560)
-    $form.StartPosition = 'CenterScreen'
-    $form.FormBorderStyle = 'FixedDialog'
-    $form.MaximizeBox = $false
-    $form.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
-    $form.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
-    $iconPath = Join-Path $base 'Raxxla.ico'
-    if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
-    $font = New-Object System.Drawing.Font('Consolas', 10)
+    Style-RaxxlaDialog $form 'Raxxla - Updates' 700 520
+    $font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $fontSmall = New-Object System.Drawing.Font('Segoe UI', 8.5)
+    $clrInput = [System.Drawing.Color]::FromArgb(14,20,26)
+    $clrText = [System.Drawing.Color]::FromArgb(225,235,230)
+    $clrMuted = [System.Drawing.Color]::FromArgb(150,170,160)
+    $clrBtn = [System.Drawing.Color]::FromArgb(28,40,36)
+    $clrBorder = [System.Drawing.Color]::FromArgb(55,75,65)
+    $clrAccent2 = [System.Drawing.Color]::FromArgb(45,160,95)
 
     $note = New-Object System.Windows.Forms.Label
     $note.Text = "Select targets, then Check or Apply. Apply is only safe for verified updaters (ED-UP/EDHM/UI where supported). EDMC plugins and most companion apps are check-only."
-    $note.Left=20; $note.Top=14; $note.Width=660; $note.Height=34; $note.Font=$font
+    $note.Left=20; $note.Top=14; $note.Width=660; $note.Height=34; $note.Font=$fontSmall; $note.ForeColor=$clrMuted
     $form.Controls.Add($note)
 
     $list = New-Object System.Windows.Forms.CheckedListBox
-    $list.Left=20; $list.Top=54; $list.Width=300; $list.Height=220; $list.Font=$font; $list.CheckOnClick=$true
+    $list.Left=20; $list.Top=54; $list.Width=300; $list.Height=220; $list.Font=$font; $list.CheckOnClick=$true; $list.BackColor=$clrInput; $list.ForeColor=$clrText; $list.BorderStyle='FixedSingle'
     foreach($i in @('ED-UP','EDMC plugins','EDHM UI','EDHM 2DMigoto','Companion apps')){ [void]$list.Items.Add($i); $list.SetItemChecked($list.Items.Count-1, $true) }
     $form.Controls.Add($list)
 
     $statusBox = New-Object System.Windows.Forms.TextBox
     $statusBox.Left=330; $statusBox.Top=54; $statusBox.Width=350; $statusBox.Height=220; $statusBox.Multiline=$true; $statusBox.ScrollBars='Vertical'; $statusBox.ReadOnly=$true; $statusBox.Font=$font
-    $statusBox.BackColor = [System.Drawing.Color]::FromArgb(12,20,24)
-    $statusBox.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
+    $statusBox.BackColor = $clrInput; $statusBox.BorderStyle='FixedSingle'
+    $statusBox.ForeColor = $clrText
     $statusFile = Join-Path $logDir 'update-status.json'
     if (Test-Path -LiteralPath $statusFile) {
         try {
@@ -579,13 +578,13 @@ function Show-RaxxlaUpdatesForm {
 
     $logBox = New-Object System.Windows.Forms.TextBox
     $logBox.Left=20; $logBox.Top=286; $logBox.Width=660; $logBox.Height=170; $logBox.Multiline=$true; $logBox.ScrollBars='Both'; $logBox.ReadOnly=$true; $logBox.Font=$font
-    $logBox.BackColor = [System.Drawing.Color]::FromArgb(12,20,24)
-    $logBox.ForeColor = [System.Drawing.Color]::FromArgb(200,255,200)
+    $logBox.BackColor = $clrInput; $logBox.BorderStyle='FixedSingle'
+    $logBox.ForeColor = $clrText
     $logBox.Text = 'Ready.'
     $form.Controls.Add($logBox)
 
     $check = New-Object System.Windows.Forms.Button
-    $check.Text='CHECK'; $check.Left=20; $check.Top=468; $check.Width=110; $check.Height=36; $check.Font=$font
+    $check.Text='CHECK'; $check.Left=20; $check.Top=468; $check.Width=110; $check.Height=38; $check.Font=$font; $check.FlatStyle='Flat'; $check.BackColor=$clrBtn; $check.ForeColor=$clrText; $check.FlatAppearance.BorderColor=$clrBorder
     $check.add_Click({
         $targets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $targets += [string]$list.Items[$i] } }
         $logBox.Text = 'Checking...'; $form.Refresh()
@@ -597,7 +596,7 @@ function Show-RaxxlaUpdatesForm {
         }
     })
     $apply = New-Object System.Windows.Forms.Button
-    $apply.Text='APPLY SAFE'; $apply.Left=140; $apply.Top=468; $apply.Width=130; $apply.Height=36; $apply.Font=$font
+    $apply.Text='APPLY SAFE'; $apply.Left=140; $apply.Top=468; $apply.Width=130; $apply.Height=38; $apply.Font=$font; $apply.FlatStyle='Flat'; $apply.BackColor=[System.Drawing.Color]::FromArgb(28,90,55); $apply.ForeColor=[System.Drawing.Color]::White; $apply.FlatAppearance.BorderColor=$clrAccent2
     $apply.add_Click({
         $targets=@(); for($i=0;$i -lt $list.Items.Count;$i++){ if($list.GetItemChecked($i)){ $targets += [string]$list.Items[$i] } }
         $confirm = [Windows.Forms.MessageBox]::Show("Apply safe updates for:`n`n$($targets -join ', ')`n`nEDMC plugins and most companion apps are check-only.", 'Raxxla Updates', [Windows.Forms.MessageBoxButtons]::OKCancel, [Windows.Forms.MessageBoxIcon]::Warning)
@@ -611,10 +610,10 @@ function Show-RaxxlaUpdatesForm {
         }
     })
     $openLog = New-Object System.Windows.Forms.Button
-    $openLog.Text='OPEN LOG'; $openLog.Left=280; $openLog.Top=468; $openLog.Width=110; $openLog.Height=36; $openLog.Font=$font
+    $openLog.Text='OPEN LOG'; $openLog.Left=280; $openLog.Top=468; $openLog.Width=110; $openLog.Height=38; $openLog.Font=$font; $openLog.FlatStyle='Flat'; $openLog.BackColor=$clrBtn; $openLog.ForeColor=$clrText; $openLog.FlatAppearance.BorderColor=$clrBorder
     $openLog.add_Click({ $p = Join-Path $logDir ('preflight-updates-' + (Get-Date -Format 'yyyyMMdd') + '.log'); if (Test-Path -LiteralPath $p) { Start-Process notepad.exe -ArgumentList ('"' + $p + '"') } else { [Windows.Forms.MessageBox]::Show('No log file yet.', 'Raxxla Updates') } })
     $close = New-Object System.Windows.Forms.Button
-    $close.Text='CLOSE'; $close.Left=570; $close.Top=468; $close.Width=110; $close.Height=36; $close.Font=$font
+    $close.Text='CLOSE'; $close.Left=570; $close.Top=468; $close.Width=110; $close.Height=38; $close.Font=$font; $close.FlatStyle='Flat'; $close.BackColor=$clrBtn; $close.ForeColor=$clrText; $close.FlatAppearance.BorderColor=$clrBorder
     $close.add_Click({ $form.Close() })
     $form.Controls.AddRange(@($check,$apply,$openLog,$close))
     [void]$form.ShowDialog()
@@ -626,29 +625,28 @@ function Show-RaxxlaAccountsForm {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     $f = New-Object System.Windows.Forms.Form
-    $f.Text = 'Raxxla Accounts / Launch Targets'
-    $f.Size = New-Object System.Drawing.Size(760, 420)
-    $f.StartPosition = 'CenterScreen'
-    $f.FormBorderStyle = 'FixedDialog'
-    $f.MaximizeBox = $false
-    $f.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
-    $f.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
-    $font = New-Object System.Drawing.Font('Consolas', 10)
+    Style-RaxxlaDialog $f 'Raxxla Accounts / Launch Targets' 740 380
+    $font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $clrInput=[System.Drawing.Color]::FromArgb(14,20,26); $clrText=[System.Drawing.Color]::FromArgb(225,235,230); $clrMuted=[System.Drawing.Color]::FromArgb(150,170,160); $clrBtn=[System.Drawing.Color]::FromArgb(28,40,36); $clrBorder=[System.Drawing.Color]::FromArgb(55,75,65)
 
     $list = New-Object System.Windows.Forms.ListBox
     $list.Left=16; $list.Top=16; $list.Width=220; $list.Height=300; $list.Font=$font
+    $list.BackColor=$clrInput; $list.ForeColor=$clrText; $list.BorderStyle='FixedSingle'
     $f.Controls.Add($list)
 
     $fields = @{}
     $y = 16
     foreach ($label in @('Name','Store','Launcher','Arguments')) {
-        $l = New-Object System.Windows.Forms.Label; $l.Text=$label; $l.Left=250; $l.Top=$y; $l.Width=90; $l.Font=$font; $f.Controls.Add($l)
+        $l = New-Object System.Windows.Forms.Label; $l.Text=$label; $l.Left=250; $l.Top=($y+3); $l.Width=90; $l.Font=$font; $l.ForeColor=$clrMuted; $f.Controls.Add($l)
         if ($label -eq 'Store') {
             $c = New-Object System.Windows.Forms.ComboBox; $c.Left=340; $c.Top=$y; $c.Width=380; $c.DropDownStyle='DropDownList'; $c.Font=$font
+            $c.BackColor=$clrInput; $c.ForeColor=$clrText; $c.FlatStyle='Flat'
             foreach($i in @('Steam','Epic','Frontier','Microsoft Store')){ [void]$c.Items.Add($i) }; $c.SelectedIndex=0
-            $f.Controls.Add($c); $fields[$label]=$c; $y += 34
+            $f.Controls.Add($c); $fields[$label]=$c; $y += 36
         } else {
-            $t = New-Object System.Windows.Forms.TextBox; $t.Left=340; $t.Top=$y; $t.Width=380; $t.Font=$font; $f.Controls.Add($t); $fields[$label]=$t; $y += 34
+            $t = New-Object System.Windows.Forms.TextBox; $t.Left=340; $t.Top=$y; $t.Width=380; $t.Font=$font
+            $t.BackColor=$clrInput; $t.ForeColor=$clrText; $t.BorderStyle='FixedSingle'
+            $f.Controls.Add($t); $fields[$label]=$t; $y += 36
         }
     }
 
@@ -667,7 +665,7 @@ function Show-RaxxlaAccountsForm {
     }
     $list.add_SelectedIndexChanged($loadSelected)
 
-    $saveBtn = New-Object System.Windows.Forms.Button; $saveBtn.Text='SAVE'; $saveBtn.Left=340; $saveBtn.Top=170; $saveBtn.Width=90; $saveBtn.Height=34; $saveBtn.Font=$font
+    $saveBtn = New-Object System.Windows.Forms.Button; $saveBtn.Text='SAVE'; $saveBtn.Left=340; $saveBtn.Top=170; $saveBtn.Width=90; $saveBtn.Height=36; $saveBtn.Font=$font; $saveBtn.FlatStyle='Flat'; $saveBtn.BackColor=[System.Drawing.Color]::FromArgb(28,90,55); $saveBtn.ForeColor=[System.Drawing.Color]::White; $saveBtn.FlatAppearance.BorderColor=[System.Drawing.Color]::FromArgb(45,160,95)
     $saveBtn.add_Click({
         $i = $list.SelectedIndex; if ($i -lt 0) { return }
         $a = $config.accounts[$i]
@@ -680,7 +678,7 @@ function Show-RaxxlaAccountsForm {
     })
     $f.Controls.Add($saveBtn)
 
-    $addBtn = New-Object System.Windows.Forms.Button; $addBtn.Text='ADD'; $addBtn.Left=440; $addBtn.Top=170; $addBtn.Width=90; $addBtn.Height=34; $addBtn.Font=$font
+    $addBtn = New-Object System.Windows.Forms.Button; $addBtn.Text='ADD'; $addBtn.Left=440; $addBtn.Top=170; $addBtn.Width=90; $addBtn.Height=36; $addBtn.Font=$font; $addBtn.FlatStyle='Flat'; $addBtn.BackColor=$clrBtn; $addBtn.ForeColor=$clrText; $addBtn.FlatAppearance.BorderColor=$clrBorder
     $addBtn.add_Click({
         $new = [pscustomobject]@{ name='New Account'; store='Steam'; launcher=''; arguments='/edo /autorun /autoquit'; edmc_profile=''; journal_dir=''; priority=100 }
         $config.accounts += $new
@@ -689,7 +687,7 @@ function Show-RaxxlaAccountsForm {
     })
     $f.Controls.Add($addBtn)
 
-    $removeBtn = New-Object System.Windows.Forms.Button; $removeBtn.Text='REMOVE'; $removeBtn.Left=540; $removeBtn.Top=170; $removeBtn.Width=90; $removeBtn.Height=34; $removeBtn.Font=$font
+    $removeBtn = New-Object System.Windows.Forms.Button; $removeBtn.Text='REMOVE'; $removeBtn.Left=540; $removeBtn.Top=170; $removeBtn.Width=90; $removeBtn.Height=36; $removeBtn.Font=$font; $removeBtn.FlatStyle='Flat'; $removeBtn.BackColor=[System.Drawing.Color]::FromArgb(60,30,30); $removeBtn.ForeColor=$clrText; $removeBtn.FlatAppearance.BorderColor=[System.Drawing.Color]::FromArgb(140,70,70)
     $removeBtn.add_Click({
         $i = $list.SelectedIndex; if ($i -lt 0 -or $config.accounts.Count -le 1) { return }
         $name = [string]$config.accounts[$i].name
@@ -699,16 +697,53 @@ function Show-RaxxlaAccountsForm {
     })
     $f.Controls.Add($removeBtn)
 
-    $close = New-Object System.Windows.Forms.Button; $close.Text='CLOSE'; $close.Left=640; $close.Top=170; $close.Width=80; $close.Height=34; $close.Font=$font; $close.add_Click({ $f.Close() }); $f.Controls.Add($close)
+    $close = New-Object System.Windows.Forms.Button; $close.Text='CLOSE'; $close.Left=640; $close.Top=170; $close.Width=80; $close.Height=36; $close.Font=$font; $close.FlatStyle='Flat'; $close.BackColor=$clrBtn; $close.ForeColor=$clrText; $close.FlatAppearance.BorderColor=$clrBorder; $close.add_Click({ $f.Close() }); $f.Controls.Add($close)
 
     $help = New-Object System.Windows.Forms.Label
-    $help.Left=250; $help.Top=220; $help.Width=470; $help.Height=90; $help.Font=$font
+    $help.Left=250; $help.Top=220; $help.Width=470; $help.Height=90; $help.Font=$font; $help.ForeColor=$clrMuted
     $help.Text = "Configure one account per store/copy. Launch order is set in main GUI.`nLauncher should point to MinEdLauncher.exe or store launcher.`nMinEdLauncher args are auto-normalized by store when missing."
     $f.Controls.Add($help)
 
     & $refresh; & $loadSelected
     [void]$f.ShowDialog(); $f.Dispose()
 }
+function Enable-RaxxlaDarkTitleBar([System.Windows.Forms.Form]$Form) {
+    try {
+        $useLight = 1
+        $reg = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction SilentlyContinue
+        if ($reg -and $reg.PSObject.Properties['AppsUseLightTheme']) { $useLight = [int]$reg.AppsUseLightTheme }
+        $dark = if ($useLight -eq 0) { 1 } else { 0 }
+        if (-not ('RaxxlaDwm' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class RaxxlaDwm {
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+}
+"@ -ErrorAction SilentlyContinue
+        }
+        $v = [int]$dark
+        [void][RaxxlaDwm]::DwmSetWindowAttribute($Form.Handle, 20, [ref]$v, 4)
+        [void][RaxxlaDwm]::DwmSetWindowAttribute($Form.Handle, 19, [ref]$v, 4)
+    } catch {}
+}
+
+function Style-RaxxlaDialog([System.Windows.Forms.Form]$Form, [string]$Title, [int]$W, [int]$H) {
+    $Form.Text = $Title
+    $Form.ClientSize = New-Object System.Drawing.Size($W,$H)
+    $Form.StartPosition = 'CenterScreen'
+    $Form.FormBorderStyle = 'FixedDialog'
+    $Form.MaximizeBox = $false
+    $Form.MinimizeBox = $false
+    $Form.BackColor = [System.Drawing.Color]::FromArgb(10,14,18)
+    $Form.ForeColor = [System.Drawing.Color]::FromArgb(225,235,230)
+    $Form.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $iconPath = Join-Path $base 'Raxxla.ico'
+    if (Test-Path -LiteralPath $iconPath) { try { $Form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
+    $Form.add_HandleCreated({ Enable-RaxxlaDarkTitleBar $this })
+}
+
 function Show-RaxxlaGui {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
@@ -725,6 +760,7 @@ function Show-RaxxlaGui {
     $iconPath = Join-Path $base 'Raxxla.ico'
     if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
     try { $form.DoubleBuffered = $true } catch {}
+    $form.add_HandleCreated({ Enable-RaxxlaDarkTitleBar $this })
 
     $clrBg      = [System.Drawing.Color]::FromArgb(10,14,18)
     $clrCard    = [System.Drawing.Color]::FromArgb(20,28,34)
@@ -1083,31 +1119,24 @@ function Show-RaxxlaAccountPicker([object]$Config) {
     $script:PickerResult = $null
 
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'Raxxla - Select account'
-    $form.Size = New-Object System.Drawing.Size(370, 250)
-    $form.StartPosition = 'CenterScreen'
-    $form.FormBorderStyle = 'FixedDialog'
-    $form.MaximizeBox = $false
+    Style-RaxxlaDialog $form 'Raxxla - Select account' 360 230
     $form.TopMost = $true
-    $form.BackColor = [System.Drawing.Color]::FromArgb(8, 16, 20)
-    $form.ForeColor = [System.Drawing.Color]::FromArgb(57, 255, 20)
-    $iconPath = Join-Path $base 'Raxxla.ico'
-    if (Test-Path -LiteralPath $iconPath) { try { $form.Icon = [System.Drawing.Icon]::FromFile($iconPath) } catch {} }
-    $font = New-Object System.Drawing.Font('Consolas', 11)
+    $font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $clrInput=[System.Drawing.Color]::FromArgb(14,20,26); $clrText=[System.Drawing.Color]::FromArgb(225,235,230); $clrMuted=[System.Drawing.Color]::FromArgb(150,170,160); $clrBtn=[System.Drawing.Color]::FromArgb(28,40,36); $clrBorder=[System.Drawing.Color]::FromArgb(55,75,65)
 
     $label = New-Object System.Windows.Forms.Label
     $label.Text = 'Elite is already running. Choose the EDMC profile to load.'
-    $label.Left = 20; $label.Top = 18; $label.Width = 320; $label.Height = 40; $label.Font = $font
+    $label.Left = 20; $label.Top = 18; $label.Width = 320; $label.Height = 40; $label.Font = $font; $label.ForeColor=$clrMuted
     $form.Controls.Add($label)
 
     $list = New-Object System.Windows.Forms.ListBox
-    $list.Left = 20; $list.Top = 62; $list.Width = 310; $list.Height = 110; $list.Font = $font
+    $list.Left = 20; $list.Top = 62; $list.Width = 310; $list.Height = 110; $list.Font = $font; $list.BackColor=$clrInput; $list.ForeColor=$clrText; $list.BorderStyle='FixedSingle'
     foreach ($a in @($Config.accounts)) { [void]$list.Items.Add([string]$a.name) }
     if ($list.Items.Count) { $list.SelectedIndex = 0 }
     $form.Controls.Add($list)
 
     $ok = New-Object System.Windows.Forms.Button
-    $ok.Text = 'SWITCH PROFILE'; $ok.Left = 20; $ok.Top = 182; $ok.Width = 160; $ok.Height = 34; $ok.Font = $font
+    $ok.Text = 'SWITCH PROFILE'; $ok.Left = 20; $ok.Top = 182; $ok.Width = 160; $ok.Height = 36; $ok.Font = $font; $ok.FlatStyle='Flat'; $ok.BackColor=[System.Drawing.Color]::FromArgb(28,90,55); $ok.ForeColor=[System.Drawing.Color]::White; $ok.FlatAppearance.BorderColor=[System.Drawing.Color]::FromArgb(45,160,95)
     $ok.add_Click({
         $script:PickerResult = [string]$list.SelectedItem
         $form.Close()
@@ -1115,7 +1144,7 @@ function Show-RaxxlaAccountPicker([object]$Config) {
     $form.Controls.Add($ok)
 
     $cancel = New-Object System.Windows.Forms.Button
-    $cancel.Text = 'CANCEL'; $cancel.Left = 190; $cancel.Top = 182; $cancel.Width = 140; $cancel.Height = 34; $cancel.Font = $font
+    $cancel.Text = 'CANCEL'; $cancel.Left = 190; $cancel.Top = 182; $cancel.Width = 140; $cancel.Height = 36; $cancel.Font = $font; $cancel.FlatStyle='Flat'; $cancel.BackColor=$clrBtn; $cancel.ForeColor=$clrText; $cancel.FlatAppearance.BorderColor=$clrBorder
     $cancel.add_Click({
         $script:PickerResult = $null
         $form.Close()
@@ -1192,25 +1221,20 @@ if ($Gui) {
             Add-Type -AssemblyName System.Windows.Forms
             Add-Type -AssemblyName System.Drawing
             $sf = New-Object System.Windows.Forms.Form
-            $sf.Text = 'Raxxla Shortcut Builder'
-            $sf.Size = New-Object System.Drawing.Size(520, 360)
-            $sf.StartPosition = 'CenterScreen'
-            $sf.FormBorderStyle = 'FixedDialog'
-            $sf.MaximizeBox = $false
-            $sf.BackColor = [System.Drawing.Color]::FromArgb(8,16,20)
-            $sf.ForeColor = [System.Drawing.Color]::FromArgb(57,255,20)
-            $font2 = New-Object System.Drawing.Font('Consolas', 10)
+            Style-RaxxlaDialog $sf 'Raxxla Shortcut Builder' 520 340
+            $font2 = New-Object System.Drawing.Font('Segoe UI', 9.5)
+            $clrInput=[System.Drawing.Color]::FromArgb(14,20,26); $clrText=[System.Drawing.Color]::FromArgb(225,235,230); $clrMuted=[System.Drawing.Color]::FromArgb(150,170,160); $clrBtn=[System.Drawing.Color]::FromArgb(28,40,36); $clrBorder=[System.Drawing.Color]::FromArgb(55,75,65)
             $y2 = 16
-            function Add-L2($t,$y){ $l=New-Object System.Windows.Forms.Label; $l.Text=$t; $l.Left=16; $l.Top=$y; $l.Width=130; $l.Font=$font2; $sf.Controls.Add($l) }
-            function Add-C2($items,$y){ $c=New-Object System.Windows.Forms.ComboBox; $c.Left=150; $c.Top=$y; $c.Width=330; $c.DropDownStyle='DropDownList'; $c.Font=$font2; foreach($i in $items){[void]$c.Items.Add($i)}; if($c.Items.Count){$c.SelectedIndex=0}; $sf.Controls.Add($c); return $c }
+            function Add-L2($t,$y){ $l=New-Object System.Windows.Forms.Label; $l.Text=$t; $l.Left=16; $l.Top=($y+3); $l.Width=130; $l.Font=$font2; $l.ForeColor=$clrMuted; $sf.Controls.Add($l) }
+            function Add-C2($items,$y){ $c=New-Object System.Windows.Forms.ComboBox; $c.Left=150; $c.Top=$y; $c.Width=340; $c.DropDownStyle='DropDownList'; $c.Font=$font2; $c.BackColor=$clrInput; $c.ForeColor=$clrText; $c.FlatStyle='Flat'; foreach($i in $items){[void]$c.Items.Add($i)}; if($c.Items.Count){$c.SelectedIndex=0}; $sf.Controls.Add($c); return $c }
             Add-L2 'Type' $y2; $typeC = Add-C2 @('Quick Launch','GUI','Both') $y2; $y2 += 34
             Add-L2 'Account' $y2; $acctC = Add-C2 @(@($config.accounts | ForEach-Object { [string]$_.name })) $y2; $y2 += 34
             Add-L2 'Store' $y2; $storeC = Add-C2 @('Steam','Epic','Frontier','Microsoft Store') $y2; $y2 += 34
             Add-L2 'Display' $y2; $viewC = Add-C2 @('Auto','Monitor','HMD') $y2; $y2 += 34
-            Add-L2 'Game copies' $y2; $instN = New-Object System.Windows.Forms.NumericUpDown; $instN.Left=150; $instN.Top=$y2; $instN.Width=330; $instN.Minimum=1; $instN.Maximum=4; $instN.Value=1; $instN.Font=$font2; $sf.Controls.Add($instN); $y2 += 34
+            Add-L2 'Game copies' $y2; $instN = New-Object System.Windows.Forms.NumericUpDown; $instN.Left=150; $instN.Top=$y2; $instN.Width=340; $instN.Minimum=1; $instN.Maximum=4; $instN.Value=1; $instN.Font=$font2; $instN.BackColor=$clrInput; $instN.ForeColor=$clrText; $sf.Controls.Add($instN); $y2 += 34
             Add-L2 'Controls' $y2; $ctrlC = Add-C2 @('Auto','Sticks','Gamepad','KeyboardMouse') $y2; $y2 += 34
-            Add-L2 'Shortcut name' $y2; $nameT = New-Object System.Windows.Forms.TextBox; $nameT.Left=150; $nameT.Top=$y2; $nameT.Width=330; $nameT.Font=$font2; $nameT.Text='Raxxla Quick Launch'; $sf.Controls.Add($nameT); $y2 += 44
-            $ok = New-Object System.Windows.Forms.Button; $ok.Text='CREATE'; $ok.Left=150; $ok.Top=$y2; $ok.Width=120; $ok.Height=34; $ok.Font=$font2
+            Add-L2 'Shortcut name' $y2; $nameT = New-Object System.Windows.Forms.TextBox; $nameT.Left=150; $nameT.Top=$y2; $nameT.Width=340; $nameT.Font=$font2; $nameT.Text='Raxxla Quick Launch'; $nameT.BackColor=$clrInput; $nameT.ForeColor=$clrText; $nameT.BorderStyle='FixedSingle'; $sf.Controls.Add($nameT); $y2 += 44
+            $ok = New-Object System.Windows.Forms.Button; $ok.Text='CREATE'; $ok.Left=150; $ok.Top=$y2; $ok.Width=120; $ok.Height=38; $ok.Font=$font2; $ok.FlatStyle='Flat'; $ok.BackColor=[System.Drawing.Color]::FromArgb(28,90,55); $ok.ForeColor=[System.Drawing.Color]::White; $ok.FlatAppearance.BorderColor=[System.Drawing.Color]::FromArgb(45,160,95)
             $ok.add_Click({
                 $modeMap = @{ 'Quick Launch'='quick'; 'GUI'='gui'; 'Both'='both' }
                 $viewMap = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
@@ -1229,7 +1253,7 @@ if ($Gui) {
                     [void][Windows.Forms.MessageBox]::Show(('Could not create shortcut: ' + $_.Exception.Message), 'Raxxla')
                 }
             })
-            $cancelB = New-Object System.Windows.Forms.Button; $cancelB.Text='CANCEL'; $cancelB.Left=280; $cancelB.Top=$y2; $cancelB.Width=120; $cancelB.Height=34; $cancelB.Font=$font2; $cancelB.add_Click({ $sf.Close() })
+            $cancelB = New-Object System.Windows.Forms.Button; $cancelB.Text='CANCEL'; $cancelB.Left=280; $cancelB.Top=$y2; $cancelB.Width=120; $cancelB.Height=38; $cancelB.Font=$font2; $cancelB.FlatStyle='Flat'; $cancelB.BackColor=$clrBtn; $cancelB.ForeColor=$clrText; $cancelB.FlatAppearance.BorderColor=$clrBorder; $cancelB.add_Click({ $sf.Close() })
             $sf.Controls.AddRange(@($ok,$cancelB))
             [void]$sf.ShowDialog(); $sf.Dispose()
             continue
