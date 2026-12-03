@@ -1022,7 +1022,29 @@ function Show-RaxxlaGui {
     $saveProfile.Text='SAVE EDMC'; $saveProfile.Left=20; $saveProfile.Top=($y + 50); $saveProfile.Width=130; $saveProfile.Height=40
     Style-Button $saveProfile 'secondary'
     $saveProfile.add_Click({
+        $viewMapFromUi = @{ 'Auto'='Auto'; 'Monitor'='Flat'; 'HMD'='VR' }
         $script:GuiAccount = $accountCombo.SelectedItem
+        $script:GuiMode = $controlCombo.SelectedItem
+        $script:GuiView = $viewMapFromUi[[string]$viewCombo.SelectedItem]
+        $script:GuiStore = $storeCombo.SelectedItem
+        $script:GuiInstances = [int]$numInstances.Value
+        $script:GuiTools = @($toolList.CheckedItems | ForEach-Object { ([string]$_) -replace ' \(install\)$','' })
+        $script:GuiLaunchOrder = @($orderList.Items)
+        $script:GuiObsScene = [string]$obsSceneBox.Text
+        $script:GuiObsCollection = [string]$obsCollectionBox.Text
+        $script:GuiSkipIntro = [bool]$skipIntroCb.Checked
+        Save-RaxxlaGuiSettings @{
+            last_account = [string]$script:GuiAccount
+            last_mode = [string]$script:GuiMode
+            last_view = [string]$script:GuiView
+            last_store = [string]$script:GuiStore
+            last_instances = [int]$script:GuiInstances
+            selected_tools = @($script:GuiTools)
+            launch_order = @($script:GuiLaunchOrder)
+            obs_scene = [string]$script:GuiObsScene
+            obs_scene_collection = [string]$script:GuiObsCollection
+            skip_intro_videos = [bool]$script:GuiSkipIntro
+        }
         $script:GuiResult='saveprofile'
         $form.Close()
     })
