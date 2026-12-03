@@ -46,15 +46,6 @@ else {
     }
 }
 
-# Stop lingering EliteLaunch helpers that should not outlive the game session.
-try {
-    $okb = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'OKB-KeyCycle\.ps1' })
-    foreach ($p in $okb) {
-        Log ('Stopping lingering helper pid ' + $p.ProcessId + ' (' + $p.Name + ') OKB-KeyCycle')
-        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
-    }
-} catch { Log ('WARNING: helper cleanup failed: ' + $_.Exception.Message) }
-
 foreach ($id in $targets) {
     $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
     if ($proc) {

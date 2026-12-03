@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Removed OpenKneeboard from default tools, VR preset, helper scripts, and VR cockpit docs; VR overlay flow now relies on Desktop+ / EDMC Modern Overlay standalone mode.
+- Removed HWiNFO auto-start helper from the launcher package.
+- Cleaned up stale preset documentation to match actual preset definitions.
+
 ## v2.0.9
 
 - Added `/steam` to default MinEdLauncher arguments (`/steam /edo /autorun /autoquit`) so MinEdLauncher uses Steam auth instead of defaulting to Dev platform and crashing with `NotImplementedException` in `Api.authenticate`.

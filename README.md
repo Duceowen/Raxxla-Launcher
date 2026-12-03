@@ -2,7 +2,7 @@
 
 This is the full Raxxla Launcher package: the GUI wizard, account/profile
 switching, ED-UP updates, EDMC profile snapshots, presets, companion tools,
-VR cockpit helpers, and OpenKneeboard/HWiNFO support.
+and VR overlay support via Desktop+ / EDMC Modern Overlay.
 
 ## Install
 
@@ -48,7 +48,7 @@ swaps it safely, and restores the main profile when Elite exits.
 - Core — EDMC
 - Exploration — EDMC, Observatory, SrvSurvey, EDJP, EDOMH
 - SRV — EDMC, SrvSurvey, EDOMH
-- VR - EDMC, OpenKneeboard, OBS (replay buffer)
+- VR - EDMC, OBS (replay buffer); use Desktop+ to pin the Modern Overlay window in VR
 - EDCoPilot — EDCoPilot
 - Research — Inara, EDSM, EDTools, Raven Colonial, EDJP, EDOMH
 - Custom — checked tools

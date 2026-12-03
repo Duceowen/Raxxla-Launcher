@@ -7,10 +7,10 @@ Raxxla can now launch companion tools in preset groups. These tools are launched
 | Preset | Launches |
 |---|---|
 | Minimal | No companion tools |
-| Core | Elite Observatory, SrvSurvey |
-| Exploration | Elite Observatory, SrvSurvey, EDJP, EDOMH |
-| SRV | Elite Observatory, SrvSurvey, EDOMH |
-| VR | Elite Observatory, SrvSurvey |
+| Core | EDMC |
+| Exploration | EDMC, Observatory, SrvSurvey, EDJP, EDOMH |
+| SRV | EDMC, SrvSurvey, EDOMH |
+| VR | EDMC, OBS (replay buffer); Desktop+ can pin the Modern Overlay standalone window in VR |
 | EDCoPilot | EDCoPilot |
 | Research | Inara, EDSM, EDTools, Raven Colonial, EDJP, EDOMH |
 | Custom | Whatever is checked in the launcher |
