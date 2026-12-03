@@ -40,6 +40,7 @@ function Ensure-RaxxlaConfigDefaults {
         edup_tuning_profile = ''
         edup_default_tuning_applied = $false
         edup_performance_prompted = $false
+        edmc_sandbox_mode = $true
     }
     foreach ($k in $defaults.Keys) {
         if (-not ($s.PSObject.Properties.Name -contains $k)) {
@@ -403,7 +404,7 @@ function Invoke-ObsCrashRecovery {
     } catch { Log ('WARNING: could not dismiss OBS crash recovery: ' + $_.Exception.Message) }
 }
 
-function Start-RaxxlaTools([string[]]$SelectedTools, [string]$JournalDir) {
+function Start-RaxxlaTools([string[]]$SelectedTools, [string]$JournalDir, [string]$EdmcSandboxLocalAppData='') {
     if ($NoTools) { Log 'Companion tool launching disabled.'; return }
     $names = @($SelectedTools | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
     if (-not $names.Count) { Log 'No companion tools selected.'; return }
@@ -471,7 +472,15 @@ function Start-RaxxlaTools([string[]]$SelectedTools, [string]$JournalDir) {
         }
 
         try {
-            if ($type -eq 'app') {
+            if ($toolName -eq 'EDMC' -and $EdmcSandboxLocalAppData) {
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = $path
+                if ($workDir -and (Test-Path -LiteralPath $workDir)) { $psi.WorkingDirectory = $workDir } else { $psi.WorkingDirectory = Split-Path -Parent $path }
+                if ($argsLine) { $psi.Arguments = $argsLine }
+                $psi.UseShellExecute = $false
+                $psi.EnvironmentVariables['LOCALAPPDATA'] = $EdmcSandboxLocalAppData
+                $p = [System.Diagnostics.Process]::Start($psi)
+            } elseif ($type -eq 'app') {
                 $p = Start-Process -FilePath $path -PassThru
             } elseif ($workDir -and (Test-Path -LiteralPath $workDir)) {
                 $p = Start-Process -FilePath $path -ArgumentList $argsLine -WorkingDirectory $workDir -PassThru
@@ -1198,13 +1207,19 @@ function Switch-RaxxlaAccountLive([object]$AccountRecord, [object]$Config) {
         }
 
         $profilePath = [string]$AccountRecord.edmc_profile
-        if (-not $profilePath -or -not (Test-Path -LiteralPath $profilePath)) {
-            Log ('No EDMC profile found for account ' + $AccountRecord.name)
-            return
-        }
+        if (-not $profilePath) { Log ('No EDMC profile path for account ' + $AccountRecord.name); return }
+        if (-not (Test-Path -LiteralPath $profilePath)) { Initialize-RaxxlaProfiles $Config }
 
-        $switch = Switch-RaxxlaProfile -ProfilePath $profilePath -Config $Config -JournalDir ([string]$AccountRecord.journal_dir)
-        Log ('Swapped EDMC profile to ' + $AccountRecord.name + '; main snapshot=' + $switch.MainBackup)
+        $useSandbox = $true
+        if ($Config.settings.PSObject.Properties['edmc_sandbox_mode']) { $useSandbox = [bool]$Config.settings.edmc_sandbox_mode }
+        $sandbox = $null; $switch = $null
+        if ($useSandbox) {
+            $sandbox = Ensure-RaxxlaEdmcSandbox $AccountRecord $Config
+            Log ('EDMC sandbox ready: ' + $sandbox.SandboxEdmcRoot)
+        } else {
+            $switch = Switch-RaxxlaProfile -ProfilePath $profilePath -Config $Config -JournalDir ([string]$AccountRecord.journal_dir)
+            Log ('Swapped EDMC profile to ' + $AccountRecord.name + '; main snapshot=' + $switch.MainBackup)
+        }
 
         $vr = @(Get-Process vrserver, vrmonitor -ErrorAction SilentlyContinue).Count -gt 0
         try {
@@ -1213,13 +1228,29 @@ function Switch-RaxxlaAccountLive([object]$AccountRecord, [object]$Config) {
         } catch { Log ('WARNING: overlay mode failed: ' + $_.Exception.Message) }
 
         if (Test-Path -LiteralPath $edmcExe) {
-            $p = Start-Process -FilePath $edmcExe -PassThru
-            if ($p) { Log ('Restarted EDMC pid=' + $p.Id) }
+            if ($sandbox) {
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = $edmcExe
+                $psi.WorkingDirectory = Split-Path -Parent $edmcExe
+                $psi.UseShellExecute = $false
+                $psi.EnvironmentVariables['LOCALAPPDATA'] = [string]$sandbox.SandboxLocalAppData
+                $p = [System.Diagnostics.Process]::Start($psi)
+                if ($p) { Log ('Restarted sandboxed EDMC pid=' + $p.Id) }
+            } else {
+                $p = Start-Process -FilePath $edmcExe -PassThru
+                if ($p) { Log ('Restarted EDMC pid=' + $p.Id) }
+            }
         }
 
-        $watcherArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watcherPath + '" -Pids "" -ProfilePath "' + $profilePath + '" -MainBackup "' + $switch.MainBackup + '"'
-        Start-Process -FilePath $psExe -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null
-        Log 'Spawned session watcher to restore the main EDMC snapshot when Elite exits.'
+        if ($sandbox) {
+            $watcherArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watcherPath + '" -Pids "" -ProfilePath "' + $profilePath + '" -SandboxEdmcRoot "' + $sandbox.SandboxEdmcRoot + '"'
+            Start-Process -FilePath $psExe -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null
+            Log 'Spawned session watcher to save sandboxed EDMC profile when Elite exits.'
+        } else {
+            $watcherArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watcherPath + '" -Pids "" -ProfilePath "' + $profilePath + '" -MainBackup "' + $switch.MainBackup + '"'
+            Start-Process -FilePath $psExe -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null
+            Log 'Spawned session watcher to restore the main EDMC snapshot when Elite exits.'
+        }
         Write-Output ('Switched EDMC profile to ' + $AccountRecord.name)
     } catch {
         Log ('ERROR: account switch failed: ' + $_.Exception.Message)
@@ -1358,14 +1389,24 @@ if ([bool]$config.settings.skip_intro_videos) { Set-RaxxlaIntroVideosSkip -Enabl
 # Offer ED-UP install / optional performance tuning once if missing (GUI only)
 if ($Gui) { [void](Ensure-EdUpInstalledOrPrompt) }
 
-# EDMC account isolation: full snapshot swap (config, plugins, data, logs).
+# EDMC account isolation: per-account sandbox (prevents cross-account/main poisoning).
 Initialize-RaxxlaProfiles $config
 $profilePath = [string]$accountRecord[0].edmc_profile
 $mainBackup = ''
-if ($profilePath -and (Test-Path -LiteralPath $profilePath)) {
-    $switch = Switch-RaxxlaProfile -ProfilePath $profilePath -Config $config -JournalDir ([string]$accountRecord[0].journal_dir)
-    $mainBackup = $switch.MainBackup
-    Log ('Swapped EDMC profile for account ' + $accountRecord[0].name + '; main snapshot=' + $mainBackup)
+$edmcSandboxLocal = ''
+$useEdmcSandbox = $true
+if ($config.settings.PSObject.Properties['edmc_sandbox_mode']) { $useEdmcSandbox = [bool]$config.settings.edmc_sandbox_mode }
+if ($profilePath) {
+    if (-not (Test-Path -LiteralPath $profilePath)) { Initialize-RaxxlaProfiles $config }
+    if ($useEdmcSandbox) {
+        $sb = Ensure-RaxxlaEdmcSandbox $accountRecord[0] $config
+        $edmcSandboxLocal = [string]$sb.SandboxLocalAppData
+        Log ('EDMC sandbox ready for ' + $accountRecord[0].name + ': ' + $sb.SandboxEdmcRoot)
+    } elseif (Test-Path -LiteralPath $profilePath) {
+        $switch = Switch-RaxxlaProfile -ProfilePath $profilePath -Config $config -JournalDir ([string]$accountRecord[0].journal_dir)
+        $mainBackup = $switch.MainBackup
+        Log ('Swapped EDMC profile for account ' + $accountRecord[0].name + '; main snapshot=' + $mainBackup)
+    }
 }
 
 # Overlay profile: standalone window in VR so Desktop+ can pin it; normal overlay in flat.
@@ -1461,11 +1502,14 @@ if ($launchTargets.Count -le 1) {
 }
 
 Start-Sleep -Seconds 2
-Start-RaxxlaTools -SelectedTools @($Tools) -JournalDir ([string]$accountRecord[0].journal_dir)
+Start-RaxxlaTools -SelectedTools @($Tools) -JournalDir ([string]$accountRecord[0].journal_dir) -EdmcSandboxLocalAppData $edmcSandboxLocal
 
 if ($profilePath -or $owned.Count) {
     $watcherArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $watcherPath + '" -Pids "' + ($owned -join ',') + '"'
-    if ($profilePath -and $mainBackup) {
+    if ($profilePath -and $edmcSandboxLocal) {
+        $sandboxEdmcRoot = Join-Path $edmcSandboxLocal 'EDMarketConnector'
+        $watcherArgs += ' -ProfilePath "' + $profilePath + '" -SandboxEdmcRoot "' + $sandboxEdmcRoot + '"'
+    } elseif ($profilePath -and $mainBackup) {
         $watcherArgs += ' -ProfilePath "' + $profilePath + '" -MainBackup "' + $mainBackup + '"'
     }
     Start-Process -FilePath $psExe -ArgumentList $watcherArgs -WindowStyle Hidden | Out-Null

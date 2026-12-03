@@ -116,3 +116,53 @@ function Restore-RaxxlaProfile([string]$profilePath, [string]$mainBackup, [objec
         Remove-Item -LiteralPath $liveAuthBackup -Force -ErrorAction SilentlyContinue
     }
 }
+
+
+function Get-RaxxlaEdmcSandboxLocalAppData([object]$account, [object]$config) {
+    $name = [string]$account.name
+    if (-not $name) { $name = 'default' }
+    $safe = ($name -replace '[^a-zA-Z0-9._-]', '_')
+    $base = Join-Path $env:LOCALAPPDATA 'Raxxla-Full\edmc-sandboxes'
+    return (Join-Path $base $safe)
+}
+
+function Ensure-RaxxlaEdmcSandbox([object]$account, [object]$config) {
+    # Per-account EDMC data sandbox: isolates plugins/config/db so one profile
+    # cannot poison another account or the main EDMC data dir.
+    $sandboxLocal = Get-RaxxlaEdmcSandboxLocalAppData $account $config
+    $sandboxEdmc = Join-Path $sandboxLocal 'EDMarketConnector'
+    [IO.Directory]::CreateDirectory($sandboxEdmc) | Out-Null
+    $profile = [string]$account.edmc_profile
+    $live = [string]$config.settings.edmc_root
+    $seedMarker = Join-Path $sandboxEdmc '.raxxla-seeded'
+    if (-not (Test-Path -LiteralPath $seedMarker)) {
+        if ($profile -and (Test-Path -LiteralPath $profile)) {
+            Copy-RaxxlaState $profile $sandboxEdmc $config
+        } elseif ($live -and (Test-Path -LiteralPath $live)) {
+            # Seed from live once, but preserve auth only through normal profile flow later.
+            Copy-RaxxlaState $live $sandboxEdmc $config
+        }
+        [IO.File]::WriteAllText($seedMarker, (Get-Date -Format 'o'), (New-Object Text.UTF8Encoding $false))
+    } else {
+        # Keep sandbox in sync with profile snapshot before launch.
+        if ($profile -and (Test-Path -LiteralPath $profile)) {
+            Copy-RaxxlaState $profile $sandboxEdmc $config
+        }
+    }
+    $journal = [string]$account.journal_dir
+    if ($journal) { Set-RaxxlaJournalDir $sandboxEdmc $journal }
+    # Preserve auth from main/live if sandbox missing it
+    $liveCfg = Join-Path $live 'config.toml'
+    $sandboxCfg = Join-Path $sandboxEdmc 'config.toml'
+    if ((Test-Path -LiteralPath $liveCfg) -and (Test-Path -LiteralPath $sandboxCfg)) {
+        Preserve-RaxxlaEdmcAuth $liveCfg $sandboxCfg
+    }
+    return [pscustomobject]@{ SandboxLocalAppData = $sandboxLocal; SandboxEdmcRoot = $sandboxEdmc }
+}
+
+function Save-RaxxlaProfileFromSandbox([object]$account, [object]$config) {
+    $sandbox = Ensure-RaxxlaEdmcSandbox $account $config
+    $profile = [string]$account.edmc_profile
+    if ($profile) { Copy-RaxxlaState ([string]$sandbox.SandboxEdmcRoot) $profile $config }
+    return $profile
+}

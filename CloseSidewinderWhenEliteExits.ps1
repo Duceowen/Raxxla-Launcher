@@ -4,7 +4,8 @@ param(
     [string]$RestoreEdmcFrom = '',
     [string]$EdmcLive = '',
     [string]$ProfilePath = '',
-    [string]$MainBackup = ''
+    [string]$MainBackup = '',
+    [string]$SandboxEdmcRoot = ''
 )
 $ErrorActionPreference = 'SilentlyContinue'
 $targets = @()
@@ -56,7 +57,15 @@ foreach ($id in $targets) {
         if ($proc) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
     }
 }
-if ($ProfilePath -and $MainBackup) {
+if ($SandboxEdmcRoot -and $ProfilePath) {
+    try {
+        . (Join-Path $PSScriptRoot 'RaxxlaProfileManager.ps1')
+        $cfg = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'RaxxlaConfig.json') -Raw | ConvertFrom-Json
+        Copy-RaxxlaState $SandboxEdmcRoot $ProfilePath $cfg
+        Log ('Saved sandboxed EDMC state back to profile ' + $ProfilePath)
+    } catch { Log ('WARNING: EDMC sandbox save failed: ' + $_.Exception.Message) }
+}
+elseif ($ProfilePath -and $MainBackup) {
     try {
         . (Join-Path $PSScriptRoot 'RaxxlaProfileManager.ps1')
         $cfg = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'RaxxlaConfig.json') -Raw | ConvertFrom-Json
