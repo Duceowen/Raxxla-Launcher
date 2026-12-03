@@ -272,6 +272,48 @@ function Apply-RaxxlaEdUpDefaultTuning([string]$GameDir, [switch]$Force) {
     } catch { Log ('ED-UP default tuning apply failed: ' + $_.Exception.Message) }
 }
 
+function Ensure-EdUpEdhmChain([string]$GameDir) {
+    try {
+        if (-not $GameDir -or -not (Test-Path -LiteralPath $GameDir)) { return }
+        $edhmDll = Join-Path $GameDir 'd3d11_edhm.dll'
+        if (-not (Test-Path -LiteralPath $edhmDll)) { return }
+
+        $targets = @()
+        # Game dir: edup.ini (flat/fallback) and edvr.ini (VR)
+        foreach ($n in @('edup.ini','edvr.ini','edup-flat.ini')) {
+            $p = Join-Path $GameDir $n
+            if (Test-Path -LiteralPath $p) { $targets += $p }
+        }
+        # Local ED-UP profile dirs (%LOCALAPPDATA%\EDUP\*\edup*.ini)
+        $edupLocal = Join-Path $env:LOCALAPPDATA 'EDUP'
+        if (Test-Path -LiteralPath $edupLocal) {
+            Get-ChildItem -LiteralPath $edupLocal -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+                foreach ($n in @('edup.ini','edup-flat.ini','edvr.ini')) {
+                    $p = Join-Path $_.FullName $n
+                    if (Test-Path -LiteralPath $p) { $targets += $p }
+                }
+            }
+        }
+
+        $targets = @($targets | Select-Object -Unique)
+        foreach ($path in $targets) {
+            $text = [IO.File]::ReadAllText($path)
+            # Only touch files that have a real_dll setting (ED-UP inis)
+            if ($text -notmatch '(?m)^\s*real_dll\s*=') { continue }
+            if ($text -match '(?m)^\s*real_dll\s*=\s*d3d11_edhm\.dll\s*$') { continue }
+
+            $wasRO = (Get-Item -LiteralPath $path).IsReadOnly
+            if ($wasRO) { Set-ItemProperty -LiteralPath $path -Name IsReadOnly -Value $false }
+            $new = [regex]::Replace($text, '(?m)^(\s*real_dll\s*=\s*).*$','${1}d3d11_edhm.dll')
+            if ($new -ne $text) {
+                [IO.File]::WriteAllText($path, $new, (New-Object Text.UTF8Encoding($false)))
+                Log ('ED-UP EDHM chain enforced: ' + $path)
+            }
+            if ($wasRO) { Set-ItemProperty -LiteralPath $path -Name IsReadOnly -Value $true }
+        }
+    } catch { Log ('ED-UP EDHM chain check failed: ' + $_.Exception.Message) }
+}
+
 function Ensure-EdUpInstalledOrPrompt {
     $s = $config.settings
     $prompted = $false
@@ -1386,6 +1428,8 @@ if (-not $NoUpdate) {
 
 # Optional: skip intro videos (works with or without ED-UP)
 if ([bool]$config.settings.skip_intro_videos) { Set-RaxxlaIntroVideosSkip -Enable $true -GameDir $gameDir }
+# Enforce ED-UP -> EDHM 2DMigoto chain when EDHM proxy is installed
+Ensure-EdUpEdhmChain $gameDir
 # Offer ED-UP install / optional performance tuning once if missing (GUI only)
 if ($Gui) { [void](Ensure-EdUpInstalledOrPrompt) }
 
