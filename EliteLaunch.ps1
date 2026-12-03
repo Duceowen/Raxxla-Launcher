@@ -417,7 +417,7 @@ try{
         }
     }
     Log ('Launching existing Steam route: '+$config.GameTarget+' '+$config.GameArguments)
-    Start-Process -FilePath $config.GameTarget -ArgumentList $config.GameArguments -WorkingDirectory $config.GameWorkingDirectory
+    Start-Process -FilePath $config.GameTarget -ArgumentList $config.GameArguments -WorkingDirectory $config.GameWorkingDirectory -WindowStyle Minimized
     # Keep concurrent shortcut invocations out while Steam starts the game/launcher.
     $deadline=(Get-Date).AddSeconds(90)
     while((Get-Date) -lt $deadline){

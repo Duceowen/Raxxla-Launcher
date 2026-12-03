@@ -1411,9 +1411,9 @@ if ($launchTargets.Count -le 1) {
         }
         Log ('Launching additional copy ' + ($i+1) + '/' + $launchTargets.Count + ': ' + $t.name + ' [' + $storeNorm + '] -> ' + $exe + ' ' + $argsLine)
         if ($exe -match '^steam://') {
-            $p = Start-Process -FilePath $exe -PassThru
+            $p = Start-Process -FilePath $exe -WindowStyle Minimized -PassThru
         } else {
-            $p = Start-Process -FilePath $exe -ArgumentList $argsLine -PassThru
+            $p = Start-Process -FilePath $exe -ArgumentList $argsLine -WindowStyle Minimized -PassThru
         }
         if ($p) { $owned += $p.Id; Log ('Started client pid=' + $p.Id) }
         Start-Sleep -Seconds 2
