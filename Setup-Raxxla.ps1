@@ -111,10 +111,13 @@ if ($ShortcutsOnly) {
 
 Write-Host 'Installing Raxxla Launcher...'
 Get-ChildItem -LiteralPath $source -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.ps1','.cmd','.vbs','.ico','.md','.txt','.json' -and $_.Name -notmatch '^RaxxlaConfig.json$|^config.json$' } | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $InstallDir $_.Name) -Force
+    $dest = Join-Path $InstallDir $_.Name
+    if ($_.FullName -ne $dest) { Copy-Item -LiteralPath $_.FullName -Destination $dest -Force }
 }
 Get-ChildItem -LiteralPath (Join-Path $source 'tools') -File -ErrorAction SilentlyContinue | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $InstallDir 'tools') -Force
+    $dest = Join-Path $InstallDir 'tools'
+    $dest = Join-Path $InstallDir ('tools\' + $_.Name)
+    if ($_.FullName -ne $dest) { Copy-Item -LiteralPath $_.FullName -Destination $dest -Force }
 }
 
 $steam = Get-SteamPath
