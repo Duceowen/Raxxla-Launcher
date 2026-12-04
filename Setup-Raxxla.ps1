@@ -219,12 +219,12 @@ if (Ask-YesNo 'Create desktop shortcuts "Raxxla" and "Raxxla Quick Launch"?') {
     $desktop = [Environment]::GetFolderPath('Desktop')
     $shell = New-Object -ComObject WScript.Shell
     $gui = $shell.CreateShortcut((Join-Path $desktop 'Raxxla.lnk'))
-    $gui.TargetPath = $ps; $gui.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $launcherScript + '" -Gui'
+    $gui.TargetPath = $ps; $gui.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $launcherScript + '" -Gui'
     $gui.WorkingDirectory = $base; $gui.Description = 'Raxxla Launcher'
     if (Test-Path -LiteralPath $icon) { $gui.IconLocation = $icon + ',0' }
     $gui.Save()
     $quick = $shell.CreateShortcut((Join-Path $desktop 'Raxxla Quick Launch.lnk'))
-    $quick.TargetPath = $ps; $quick.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $launcherScript + '"'
+    $quick.TargetPath = $ps; $quick.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $launcherScript + '"'
     $quick.WorkingDirectory = $base; $quick.Description = 'Raxxla Quick Launch (saved account and tools)'
     if (Test-Path -LiteralPath $icon) { $quick.IconLocation = $icon + ',0' }
     $quick.Save()
