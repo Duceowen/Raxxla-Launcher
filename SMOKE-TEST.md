@@ -16,7 +16,6 @@ Run on your machine after changes.
 ## EDMC / CAPI
 - [ ] EDMC profile switch on launch; profile restored on exit.
 - [ ] No spurious Frontier CAPI login prompt after switches.
-- [ ] `\Sidewinder HWiNFO Autostart` disabled (admin).
 
 ## ED-UP
 - [ ] If EDHM proxy (`d3d11_edhm.dll`) is present, launcher ensures ED-UP INI chain points to it where applicable (logged).

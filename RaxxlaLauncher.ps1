@@ -53,16 +53,16 @@ function Ensure-RaxxlaConfigDefaults {
             $a | Add-Member -NotePropertyName priority -NotePropertyValue 100 -Force; $changed = $true
         }
     }
-    # Migrate away from removed OKB/HWiNFO artifacts
+    # Migrate away from removed OpenKneeboard artifacts (HWiNFO removed)
     if ($Cfg.tools) {
         $before = @($Cfg.tools).Count
-        $Cfg.tools = @($Cfg.tools | Where-Object { $_.name -notin @('OpenKneeboard','HWiNFO','HWiNFO64') })
+        $Cfg.tools = @($Cfg.tools | Where-Object { $_.name -notin @('OpenKneeboard') })
         if (@($Cfg.tools).Count -ne $before) { $changed = $true }
     }
     if ($Cfg.presets) {
         foreach ($p in @($Cfg.presets.PSObject.Properties)) {
             $arr = @($p.Value)
-            $filtered = @($arr | Where-Object { $_ -notin @('OpenKneeboard','HWiNFO','HWiNFO64') })
+            $filtered = @($arr | Where-Object { $_ -notin @('OpenKneeboard') })
             if ($filtered.Count -ne $arr.Count) { $p.Value = $filtered; $changed = $true }
         }
     }

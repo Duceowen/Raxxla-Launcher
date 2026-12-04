@@ -5,7 +5,7 @@
 - OpenKneeboard 1.12.14 installed via winget.
 - OpenXR API layer registered for SteamVR:
   `C:\Program Files\OpenKneeboard\bin\OpenKneeboard-OpenXR.json`
-- UAC policy enabled (`ConsentPromptBehaviorAdmin=2`, `PromptOnSecureDesktop=1`) because OpenKneeboard refuses to run otherwise. Raxxla starts OpenKneeboard and HWiNFO through elevated scheduled tasks, so no prompts should appear during play.
+- UAC policy enabled (`ConsentPromptBehaviorAdmin=2`, `PromptOnSecureDesktop=1`) because OpenKneeboard refuses to run otherwise. Raxxla may use elevated scheduled tasks for some components so prompts are less likely during play.
 - OBS scene collection `Elite_VR_DeskCam` created as a copy of the existing Elite collection with a `USB HOTAS Webcam` source. Existing collections are untouched.
 - Borderless webcam window uses ffmpeg/ffplay (`Raxxla DeskCam`) so OpenKneeboard can capture a clean camera feed without OBS UI.
 - One-click launcher: `%LOCALAPPDATA%\Raxxla-Full\Start-EliteVR-Cockpit.ps1`
