@@ -36,10 +36,6 @@ function Ensure-RaxxlaConfigDefaults {
         obs_scene = ''
         obs_scene_collection = ''
         skip_intro_videos = $false
-        edup_install_prompted = $false
-        edup_tuning_profile = ''
-        edup_default_tuning_applied = $false
-        edup_performance_prompted = $false
         edmc_sandbox_mode = $true
     }
     foreach ($k in $defaults.Keys) {
@@ -137,90 +133,8 @@ function Test-FlightSticks {
     return (@($devices).Count -gt 0) -or (@($target).Count -gt 0)
 }
 
-function Parse-EdUpTag([string]$tag) {
-    if ($tag -match '^v?(\d+)\.(\d+)\.(\d+)(?:[-.]?(rc|beta)\.?(\d+))?') {
-        $rank = 3
-        if ($Matches[4] -eq 'rc') { $rank = 2 } elseif ($Matches[4] -eq 'beta') { $rank = 1 }
-        $num = 0
-        if ($Matches[5]) { $num = [int]$Matches[5] }
-        return [pscustomobject]@{ Tag=$tag; Major=[int]$Matches[1]; Minor=[int]$Matches[2]; Patch=[int]$Matches[3]; Rank=$rank; Num=$num }
-    }
-    return $null
-}
+# ED-UP auto-download/update removed for safety (no hardcoded 7-Zip paths, no automatic binary downloads/installs).
 
-function Get-CurrentEdUpVersion {
-    try {
-        $ini = Join-Path (Split-Path -Parent $edup) 'launcher.ini'
-        $hash = ((Get-Content -LiteralPath $ini | Where-Object { $_ -match '^current_manifest=' } | Select-Object -First 1) -replace '^current_manifest=','')
-        if (-not $hash) { return $null }
-        $manifest = Join-Path (Split-Path -Parent $edup) ('manifests\' + $hash + '.json')
-        if (-not (Test-Path -LiteralPath $manifest)) { return $null }
-        $j = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
-        return Parse-EdUpTag ([string]$j.version)
-    } catch { return $null }
-}
-
-function Get-NewestEdUpRelease {
-    try {
-        $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/characterecho-sean/ed-unofficial-patch/releases?per_page=30' -Headers @{ 'User-Agent'='RaxxlaLauncher' } -TimeoutSec 25
-        $parsed = @()
-        foreach ($r in @($releases)) {
-            if ($r.draft) { continue }
-            $v = Parse-EdUpTag ([string]$r.tag_name)
-            if (-not $v) { continue }
-            $zip = @($r.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1)
-            $v | Add-Member -NotePropertyName ZipUrl -NotePropertyValue $(if ($zip.Count) { $zip[0].browser_download_url } else { '' })
-            $v | Add-Member -NotePropertyName ReleaseTag -NotePropertyValue ([string]$r.tag_name)
-            $parsed += $v
-        }
-        return ($parsed | Sort-Object Major,Minor,Patch,Rank,Num -Descending | Select-Object -First 1)
-    } catch { Log ('WARNING: GitHub release check failed: ' + $_.Exception.Message); return $null }
-}
-
-function Test-Newer([object]$newest, [object]$current) {
-    if (-not $newest) { return $false }
-    if (-not $current) { return $true }
-    foreach ($field in @('Major','Minor','Patch','Rank','Num')) {
-        $a = [int]$newest.$field; $b = [int]$current.$field
-        if ($a -gt $b) { return $true }
-        if ($a -lt $b) { return $false }
-    }
-    return $false
-}
-
-function Apply-EdUpPayload([object]$release) {
-    if (-not $release.ZipUrl) { throw 'Newest release has no zip asset.' }
-    $tmp = Join-Path $env:TEMP ('raxxla-edup-' + [guid]::NewGuid().ToString('N'))
-    [IO.Directory]::CreateDirectory($tmp) | Out-Null
-    $zip = Join-Path $tmp 'edup.zip'
-    Invoke-WebRequest -Uri $release.ZipUrl -OutFile $zip -Headers @{ 'User-Agent'='RaxxlaLauncher' } -TimeoutSec 300
-    $seven = 'C:\pinokio\bin\miniforge\Library\bin\7z.exe'
-    if (-not (Test-Path -LiteralPath $seven)) { $seven = '7z' }
-    & $seven x $zip ('-o' + $tmp) -y | Out-Null
-    $payload = @(Get-ChildItem -LiteralPath $tmp -Directory | Where-Object { $_.Name -match '^ed-up-' } | Select-Object -First 1)
-    if (-not $payload.Count) { throw 'Could not find unpacked ed-up payload.' }
-    Log ('Installing ED-UP payload ' + $release.ReleaseTag)
-    & $edup --channel rc --payload $payload[0].FullName --install --dir $gameDir --store steam --scope both 2>&1 | ForEach-Object { Log ('ED-UP: ' + $_) }
-    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-}
-
-function Invoke-EdUpUpdate {
-    if (-not (Test-Path -LiteralPath $edup)) { return }
-    try {
-        $check = (& $edup --channel rc --check-update 2>&1 | Out-String).Trim()
-        Log ('ED-UP rc check: ' + ($check -replace "`r?`n", ' | '))
-        if ($check -notmatch 'up to date' -and $check -match 'update available') {
-            & $edup --channel rc --update --install --dir $gameDir --store steam --scope both 2>&1 | ForEach-Object { Log ('ED-UP: ' + $_) }
-        }
-        $current = Get-CurrentEdUpVersion
-        $newest = Get-NewestEdUpRelease
-        if ($current) { Log ('ED-UP installed=' + $current.Tag) }
-        if ($newest) {
-            Log ('ED-UP newest=' + $newest.ReleaseTag)
-            if (Test-Newer $newest $current) { Apply-EdUpPayload $newest }
-        }
-    } catch { Log ('WARNING: ED-UP update failed: ' + $_.Exception.Message) }
-}
 
 function Get-RaxxlaMoviesDir([string]$GameDir) {
     if ([string]::IsNullOrWhiteSpace($GameDir)) { return $null }
@@ -244,32 +158,6 @@ function Set-RaxxlaIntroVideosSkip([bool]$Enable, [string]$GameDir) {
             if ((Test-Path -LiteralPath $bak) -and -not (Test-Path -LiteralPath $p)) { try { Move-Item -LiteralPath $bak -Destination $p -Force; Log ('SKIP-VIDEOS: restored ' + $t) } catch { Log ('SKIP-VIDEOS WARN: ' + $_.Exception.Message) } }
         }
     }
-}
-
-function Apply-RaxxlaEdUpDefaultTuning([string]$GameDir, [switch]$Force) {
-    try {
-        $s = $config.settings
-        $applied = $false
-        if ($s.PSObject.Properties['edup_default_tuning_applied']) { $applied = [bool]$s.edup_default_tuning_applied }
-        if ($applied -and -not $Force) { Log 'ED-UP performance tuning already applied; leaving user settings alone.'; return }
-        $default = Join-Path $base 'defaults\edup\edup-flat.ini'
-        $targetDir = Join-Path $env:LOCALAPPDATA 'EDUP\elite-dangerous-odyssey-64-steam'
-        $target = Join-Path $targetDir 'edup-flat.ini'
-        if (Test-Path -LiteralPath $default) {
-            [IO.Directory]::CreateDirectory($targetDir) | Out-Null
-            Copy-Item -LiteralPath $default -Destination $target -Force
-            Log 'Applied Raxxla ED-UP performance tuning profile (edup-flat.ini).'
-        }
-        $gfxDir = Join-Path $env:LOCALAPPDATA 'Frontier Developments\Elite Dangerous\Options\Graphics'
-        $fxcfg = Join-Path $gfxDir 'Custom.4.4.fxcfg'
-        if (Test-Path -LiteralPath $fxcfg) {
-            $xml = [IO.File]::ReadAllText($fxcfg)
-            $xml2 = [regex]::Replace($xml, '<SSAAMultiplier>[^<]+</SSAAMultiplier>', '<SSAAMultiplier>0.850000</SSAAMultiplier>')
-            if ($xml2 -ne $xml) { [IO.File]::WriteAllText($fxcfg, $xml2, (New-Object Text.UTF8Encoding($false))); Log 'Set SSAAMultiplier=0.85 in Custom.4.4.fxcfg' }
-        }
-        $s | Add-Member -NotePropertyName edup_default_tuning_applied -NotePropertyValue $true -Force
-        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
-    } catch { Log ('ED-UP default tuning apply failed: ' + $_.Exception.Message) }
 }
 
 function Ensure-EdUpEdhmChain([string]$GameDir) {
@@ -312,42 +200,6 @@ function Ensure-EdUpEdhmChain([string]$GameDir) {
             if ($wasRO) { Set-ItemProperty -LiteralPath $path -Name IsReadOnly -Value $true }
         }
     } catch { Log ('ED-UP EDHM chain check failed: ' + $_.Exception.Message) }
-}
-
-function Ensure-EdUpInstalledOrPrompt {
-    $s = $config.settings
-    $prompted = $false
-    if ($s.PSObject.Properties['edup_install_prompted']) { $prompted = [bool]$s.edup_install_prompted }
-    $perfPrompted = $false
-    if ($s.PSObject.Properties['edup_performance_prompted']) { $perfPrompted = [bool]$s.edup_performance_prompted }
-    $perfApplied = $false
-    if ($s.PSObject.Properties['edup_default_tuning_applied']) { $perfApplied = [bool]$s.edup_default_tuning_applied }
-
-    if (Test-Path -LiteralPath $edup) {
-        if (-not $perfPrompted -and -not $perfApplied) {
-            try {
-                Add-Type -AssemblyName System.Windows.Forms | Out-Null
-                $msg = "ED-UP detected.`n`nApply Raxxla Performance Mode once?`n`nThis sets ED-UP FPS tuning profile + in-game Supersampling 0.85. It is a one-time setup; your settings won't be changed again unless you choose to."
-                $res = [System.Windows.Forms.MessageBox]::Show($msg, 'ED-UP Performance Mode', 'YesNo', 'Question')
-                $s | Add-Member -NotePropertyName edup_performance_prompted -NotePropertyValue $true -Force
-                [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
-                if ($res -eq 'Yes') { Apply-RaxxlaEdUpDefaultTuning $gameDir }
-            } catch { Log ('ED-UP performance prompt failed: ' + $_.Exception.Message) }
-        }
-        return $true
-    }
-
-    if ($prompted) { return $false }
-    try {
-        Add-Type -AssemblyName System.Windows.Forms | Out-Null
-        $msg = "ED-UP is not installed.`n`nED-UP can improve Elite Dangerous visuals and, with proper tuning, can help performance/FPS.`n`nRaxxla includes an optional Performance Mode profile (ED-UP tuning + Supersampling 0.85). Apply it?`n`nYes = apply Performance Mode now (one-time). No = leave settings as-is. Cancel = learn about ED-UP."
-        $res = [System.Windows.Forms.MessageBox]::Show($msg, 'ED-UP / Performance Mode', 'YesNoCancel', 'Question')
-        $s | Add-Member -NotePropertyName edup_install_prompted -NotePropertyValue $true -Force
-        [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
-        if ($res -eq 'Yes') { Apply-RaxxlaEdUpDefaultTuning $gameDir }
-        elseif ($res -eq 'Cancel') { Start-Process 'https://github.com/ED-UP/ED-UP' | Out-Null }
-    } catch { Log ('ED-UP prompt failed: ' + $_.Exception.Message) }
-    return $false
 }
 
 function Invoke-RaxxlaPreflight([switch]$Apply) {
@@ -548,8 +400,8 @@ function Invoke-UpdateCenter([string]$Mode, [string[]]$Targets) {
     $summary.Add(('Mode: ' + $Mode.ToUpper()))
     $summary.Add(('Targets: ' + (($Targets -join ', '))))
     $summary.Add('')
-    if ($Mode -eq 'apply' -and ($Targets -contains 'ED-UP')) {
-        try { Invoke-EdUpUpdate; $summary.Add('[ED-UP] apply/check completed (see log).') } catch { $summary.Add('[ED-UP] ERROR: ' + $_.Exception.Message) }
+    if ($Targets -contains 'ED-UP') {
+        $summary.Add('[ED-UP] Automatic ED-UP download/apply is disabled in this build (safety). Use ED-UP’s official updater/tools manually if desired.')
     }
     $otherTargets = @($Targets | Where-Object { $_ -ne 'ED-UP' })
     if ($otherTargets.Count) {
@@ -1377,7 +1229,7 @@ if ($Gui) {
     while ($true) {
         Show-RaxxlaGui
         if ($script:GuiResult -eq 'cancel') { return }
-        if ($script:GuiResult -eq 'update') { Invoke-EdUpUpdate; continue }
+
         if ($script:GuiResult -eq 'updates') { Show-RaxxlaUpdatesForm; continue }
         if ($script:GuiResult -eq 'shortcuts') {
             Add-Type -AssemblyName System.Windows.Forms
@@ -1498,16 +1350,14 @@ if ($DetectOnly) { Log 'Detect only; nothing changed.'; return }
 if (-not $NoUpdate) {
     $policy = [string]$config.settings.update_policy
     if (-not $policy) { $policy = 'off' }
-    if ($policy -eq 'auto') { Invoke-EdUpUpdate; Invoke-RaxxlaPreflight -Apply }
+    if ($policy -eq 'auto') { Invoke-RaxxlaPreflight -Apply }
     elseif ($policy -eq 'check') { Invoke-RaxxlaPreflight }
 }
 
-# Optional: skip intro videos (works with or without ED-UP)
+# Optional: skip intro videos (file rename/move in game Movies folder). No other video changes.
 if ([bool]$config.settings.skip_intro_videos) { Set-RaxxlaIntroVideosSkip -Enable $true -GameDir $gameDir }
-# Enforce ED-UP -> EDHM 2DMigoto chain when EDHM proxy is installed
+# Enforce ED-UP -> EDHM 2DMigoto chain when EDHM proxy is installed (edits ED-UP INI real_dll if needed)
 Ensure-EdUpEdhmChain $gameDir
-# Offer ED-UP install / optional performance tuning once if missing (GUI only)
-if ($Gui) { [void](Ensure-EdUpInstalledOrPrompt) }
 
 # EDMC account isolation: per-account sandbox (prevents cross-account/main poisoning).
 Initialize-RaxxlaProfiles $config

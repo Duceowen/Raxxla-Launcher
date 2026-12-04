@@ -18,10 +18,8 @@ Run on your machine after changes.
 - [ ] No spurious Frontier CAPI login prompt after switches.
 - [ ] `\Sidewinder HWiNFO Autostart` disabled (admin).
 
-## ED-UP / Performance
-- [ ] ED-UP Performance Mode prompt appears once (opt-in).
-- [ ] Applying Performance Mode sets ED-UP tuning + `SSAAMultiplier=0.850000`; no further changes on later launches.
-- [ ] No-apply choice leaves settings as-is.
+## ED-UP
+- [ ] If EDHM proxy (`d3d11_edhm.dll`) is present, launcher ensures ED-UP INI chain points to it where applicable (logged).
 
 ## Haptics / Installs
 - [ ] EDHaptics install runs when selected (game closed, payload present).
