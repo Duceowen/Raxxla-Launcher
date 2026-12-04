@@ -116,7 +116,6 @@ Get-ChildItem -LiteralPath $source -File -ErrorAction SilentlyContinue | Where-O
     if ($_.FullName -ne $dest) { Copy-Item -LiteralPath $_.FullName -Destination $dest -Force }
 }
 Get-ChildItem -LiteralPath (Join-Path $source 'tools') -File -ErrorAction SilentlyContinue | ForEach-Object {
-    $dest = Join-Path $InstallDir 'tools'
     $dest = Join-Path $InstallDir ('tools\' + $_.Name)
     if ($_.FullName -ne $dest) { Copy-Item -LiteralPath $_.FullName -Destination $dest -Force }
 }
