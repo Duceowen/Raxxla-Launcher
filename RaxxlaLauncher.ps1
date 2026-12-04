@@ -158,7 +158,8 @@ function Start-RaxxlaTools([string[]]$SelectedTools) {
         if ($toolName -eq 'EDHM' -and $Instances -gt 1) { Log 'SKIP: EDHM is single-session only.'; continue }
 
         $procName = [IO.Path]::GetFileNameWithoutExtension($path)
-        if (Get-Process -Name $procName -ErrorAction SilentlyContinue) { Log ($toolName + ' already running; skipped.'); continue }
+        $existing = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if ($existing.Count) { $script:CompanionPids += [int]$existing[0].Id; Log ($toolName + ' already running (pid ' + $existing[0].Id + '); it will be closed when Elite exits.'); continue }
 
         if ($toolName -eq 'OBS') {
             $coll = [string]$config.settings.obs_scene_collection
@@ -168,7 +169,9 @@ function Start-RaxxlaTools([string[]]$SelectedTools) {
         }
         try {
             $wd = if ($workDir -and (Test-Path -LiteralPath $workDir)) { $workDir } else { Split-Path -Parent $path }
-            $proc = Start-Process -FilePath $path -ArgumentList $argsLine -WorkingDirectory $wd -PassThru
+            $startArgs = @{ FilePath = $path; WorkingDirectory = $wd; WindowStyle = 'Minimized'; PassThru = $true }
+            if ($argsLine) { $startArgs.ArgumentList = $argsLine }
+            $proc = Start-Process @startArgs
             if ($proc) { $script:CompanionPids += [int]$proc.Id }
             Log ('Started ' + $toolName + ' pid=' + $(if ($proc) { $proc.Id } else { '?' }))
         } catch { Log ('WARNING: failed to start ' + $toolName + ': ' + $_.Exception.Message) }

@@ -153,7 +153,7 @@ $edhmUi = First-Existing @((Join-Path $env:LOCALAPPDATA 'EDHM-UI-V3\EDHM-UI-V3.e
 if ($edhmUi) { $tools += [ordered]@{ name='EDHM UI'; type='exe'; path=$edhmUi; args=''; workdir=(Split-Path -Parent $edhmUi); url='https://github.com/BlueMystical/EDHM_UI' } }
 $edco = First-Existing @('C:\Program Files (x86)\EDCoPilot\LaunchEDCoPilot.exe','C:\Program Files\EDCoPilot\LaunchEDCoPilot.exe')
 if ($edco) { $tools += [ordered]@{ name='EDCoPilot'; type='exe'; path=$edco; args=''; workdir=(Split-Path -Parent $edco); url='https://www.razzafrag.com/' } }
-if ($obs) { $tools += [ordered]@{ name='OBS'; type='exe'; path=$obs; args='--startreplaybuffer --minimize-to-tray --disable-shutdown-check'; workdir=(Split-Path -Parent $obs); url='https://obsproject.com/' } }
+if ($obs) { $tools += [ordered]@{ name='OBS'; type='exe'; path=$obs; args='--startreplaybuffer --disable-shutdown-check'; workdir=(Split-Path -Parent $obs); url='https://obsproject.com/' } }
 foreach ($w in @(
     @{ name='EDJP'; url='https://edjp.colacube.net/' },
     @{ name='EDOMH'; url='https://edomh.nl/' },
