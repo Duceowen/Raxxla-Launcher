@@ -143,12 +143,9 @@ function Ensure-RaxxlaEdmcSandbox([object]$account, [object]$config) {
             Copy-RaxxlaState $live $sandboxEdmc $config
         }
         [IO.File]::WriteAllText($seedMarker, (Get-Date -Format 'o'), (New-Object Text.UTF8Encoding $false))
-    } else {
-        # Keep sandbox in sync with profile snapshot before launch.
-        if ($profile -and (Test-Path -LiteralPath $profile)) {
-            Copy-RaxxlaState $profile $sandboxEdmc $config
-        }
     }
+    # Seeded sandbox is the live runtime - do not overwrite it from profile on every launch,
+    # or EDMC CAPI auth/runtime state is lost. Watcher saves sandbox->profile on exit.
     $journal = [string]$account.journal_dir
     if ($journal) { Set-RaxxlaJournalDir $sandboxEdmc $journal }
     # Do not copy auth from main live EDMC into per-account sandboxes.
@@ -158,9 +155,12 @@ function Ensure-RaxxlaEdmcSandbox([object]$account, [object]$config) {
 }
 
 function Save-RaxxlaProfileFromSandbox([object]$account, [object]$config) {
-    $sandbox = Ensure-RaxxlaEdmcSandbox $account $config
+    $sandboxLocal = Get-RaxxlaEdmcSandboxLocalAppData $account $config
+    $sandboxEdmc = Join-Path $sandboxLocal 'EDMarketConnector'
     $profile = [string]$account.edmc_profile
-    if ($profile) { Copy-RaxxlaState ([string]$sandbox.SandboxEdmcRoot) $profile $config }
+    if ($profile -and (Test-Path -LiteralPath $sandboxEdmc)) {
+        Copy-RaxxlaState $sandboxEdmc $profile $config
+    }
     return $profile
 }
 
