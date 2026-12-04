@@ -1,3 +1,4 @@
+<img width="591" height="933" alt="image" src="https://github.com/user-attachments/assets/6828f034-d2c5-4256-b47e-a93b8e037771" />
 # Raxxla Launcher - Full Edition
 
 This is the full Raxxla Launcher package: the GUI wizard, account/profile
