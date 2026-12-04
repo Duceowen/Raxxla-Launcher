@@ -29,6 +29,10 @@ function Save-RaxxlaGuiSettings([hashtable]$Values) {
     Save-RaxxlaConfig
 }
 
+if (-not (Test-Path -LiteralPath $configPath)) {
+    & (Join-Path $base 'Setup-Raxxla.ps1')
+    if (-not (Test-Path -LiteralPath $configPath)) { return }
+}
 $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
 
 function Ensure-RaxxlaConfigDefaults {
@@ -42,7 +46,6 @@ function Ensure-RaxxlaConfigDefaults {
         obs_scene = ''
         obs_scene_collection = ''
         skip_intro_videos = $false
-        manage_bindings = $false
     }
     foreach ($k in $defaults.Keys) {
         if (-not ($s.PSObject.Properties.Name -contains $k)) { $s | Add-Member -NotePropertyName $k -NotePropertyValue $defaults[$k] -Force }
@@ -63,6 +66,7 @@ function Ensure-RaxxlaConfigDefaults {
 Ensure-RaxxlaConfigDefaults
 
 $gameDir = [string]$config.settings.game_dir
+$script:CompanionPids = @()
 
 function Set-RaxxlaIntroVideosSkip([bool]$Enable, [string]$GameDir) {
     # Renames only the intro/ident movie files listed below, to *.raxxla_skip. Turning it off renames them back.
@@ -164,8 +168,9 @@ function Start-RaxxlaTools([string[]]$SelectedTools) {
         }
         try {
             $wd = if ($workDir -and (Test-Path -LiteralPath $workDir)) { $workDir } else { Split-Path -Parent $path }
-            Start-Process -FilePath $path -ArgumentList $argsLine -WorkingDirectory $wd | Out-Null
-            Log ('Started ' + $toolName)
+            $proc = Start-Process -FilePath $path -ArgumentList $argsLine -WorkingDirectory $wd -PassThru
+            if ($proc) { $script:CompanionPids += [int]$proc.Id }
+            Log ('Started ' + $toolName + ' pid=' + $(if ($proc) { $proc.Id } else { '?' }))
         } catch { Log ('WARNING: failed to start ' + $toolName + ': ' + $_.Exception.Message) }
     }
 }
@@ -390,16 +395,11 @@ function Show-RaxxlaGui {
     $form.Controls.Add($skipIntroCb)
     $y += 30
 
-    $bindCb = New-Object System.Windows.Forms.CheckBox
-    $bindCb.Text = 'Manage Elite binds for controller type (advanced; changes your bindings file)'
-    $bindCb.Left = 145; $bindCb.Top = $y; $bindCb.Width = 400; $bindCb.Height = 24; $bindCb.Font = $font
-    $bindCb.Checked = [bool]$s.manage_bindings; $bindCb.ForeColor = $clrText; $bindCb.BackColor = [System.Drawing.Color]::Transparent
-    $form.Controls.Add($bindCb)
-    $y += 40
+    $y += 10
 
     $statusLbl = New-Object System.Windows.Forms.Label
     $statusLbl.Left = 20; $statusLbl.Top = $y; $statusLbl.Width = 515; $statusLbl.Height = 60; $statusLbl.Font = $fontSmall; $statusLbl.ForeColor = $clrMuted
-    $statusLbl.Text = 'Nothing is changed on launch unless the options above are set. See README.md for every file this launcher touches.'
+    $statusLbl.Text = 'Bindings switch to the chosen controller type on launch. Companion tools you tick are closed when Elite exits; TARGET stays open. See README.md.'
     $form.Controls.Add($statusLbl)
     $y += 70
 
@@ -428,7 +428,6 @@ function Show-RaxxlaGui {
             obs_scene = [string]$obsSceneBox.Text
             obs_scene_collection = [string]$obsCollectionBox.Text
             skip_intro_videos = [bool]$skipIntroCb.Checked
-            manage_bindings = [bool]$bindCb.Checked
         }
         try { Save-RaxxlaGuiSettings $viewValues } catch { Log ('WARNING: could not save GUI settings: ' + $_.Exception.Message) }
     })
@@ -481,20 +480,26 @@ if ($DetectOnly) {
 
 Set-RaxxlaIntroVideosSkip -Enable ([bool]$config.settings.skip_intro_videos) -GameDir $gameDir
 
-if ([bool]$config.settings.manage_bindings) {
-    Log ('Managing Elite binds (controller=' + $Mode + ') via EliteLaunch.ps1')
-    try {
-        & $eliteLaunch -PrepareOnly -Controller $Mode 2>&1 | ForEach-Object { Log ([string]$_) }
-    } catch { Say ('Bind setup failed; game not launched: ' + $_.Exception.Message) -Alert; return }
-    if ($LASTEXITCODE -ne 0) { Say 'Bind setup failed; game not launched. See logs.' -Alert; return }
-} else {
-    Log 'Binds not managed (manage_bindings is off); launching with your current bindings.'
+if (-not (Test-Path -LiteralPath (Join-Path $base 'config.json')) -or -not (Test-Path -LiteralPath (Join-Path $base 'state.json'))) {
+    Say 'Setup has not been completed for bindings. Run Setup-Raxxla.ps1.' -Alert
+    return
 }
+Log ('Switching bindings to controller=' + $Mode + ' (EliteLaunch.ps1)')
+try {
+    & $eliteLaunch -PrepareOnly -Controller $Mode 2>&1 | ForEach-Object { Log ([string]$_) }
+} catch { Say ('Bind setup failed; game not launched: ' + $_.Exception.Message) -Alert; return }
+if ($LASTEXITCODE -ne 0) { Say 'Bind setup failed; game not launched. See logs.' -Alert; return }
 
 foreach ($t in $targets) {
     Start-RaxxlaTarget $t
     Start-Sleep -Seconds 2
 }
 Start-RaxxlaTools -SelectedTools $Tools
+if ($script:CompanionPids.Count) {
+    $watcher = Join-Path $base 'CloseCompanionsWhenEliteExits.ps1'
+    $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Start-Process -FilePath $psExe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $watcher + '"'),'-Pids',($script:CompanionPids -join ',')) -WindowStyle Hidden | Out-Null
+    Log ('Companion close watcher started for pids ' + ($script:CompanionPids -join ','))
+}
 Say 'Launched.'
 Log 'DONE'

@@ -368,28 +368,12 @@ try{
     if($locked -and $mutex){$mutex.ReleaseMutex();$locked=$false}
     if($mutex){$mutex.Dispose();$mutex=$null}
     if($DryRun){Log 'DRY RUN: variant installed; TARGET and game launch skipped.';return}
-    if((-not $skipBinds) -and (-not (Get-Process TARGETGUI -ErrorAction SilentlyContinue))){
+    if((-not $skipBinds) -and $config.TargetGui -and (-not (Get-Process TARGETGUI -ErrorAction SilentlyContinue))){
         Log ('Starting TARGET profile: '+$config.TargetProfile)
-        $tgProc = Start-Process -FilePath $config.TargetGui -ArgumentList ('-r "'+$config.TargetProfile+'"') -WorkingDirectory $config.TargetWorkingDirectory -WindowStyle Hidden -PassThru
-        try {
-            if (-not ('RaxxlaWin32' -as [type])) {
-                Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class RaxxlaWin32 {
-  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
-}
-"@ -ErrorAction SilentlyContinue
-            }
-            for ($i=0; $i -lt 20; $i++) {
-                Start-Sleep -Milliseconds 250
-                Get-Process TARGETGUI -ErrorAction SilentlyContinue | ForEach-Object {
-                    try { $_.Refresh(); if ($_.MainWindowHandle -ne [IntPtr]::Zero) { [RaxxlaWin32]::ShowWindowAsync($_.MainWindowHandle, 0) | Out-Null } } catch {}
-                }
-            }
-        } catch { Log ('WARNING: TARGETGUI hide failed: ' + $_.Exception.Message) }
-        Log 'TARGETGUI launched hidden.'
-    }else{Log 'TARGETGUI already running; leaving its current profile unchanged; skipping 5 second wait.'}
+        Start-Process -FilePath $config.TargetGui -ArgumentList ('-r "'+$config.TargetProfile+'"') -WorkingDirectory $config.TargetWorkingDirectory -WindowStyle Minimized | Out-Null
+        Start-Sleep -Seconds 5
+        Log 'TARGETGUI launched minimized.'
+    }else{Log 'TARGETGUI already running; leaving its current profile unchanged.'}
     Assert-GameClosed
     if($PrepareOnly){Log 'PREPARE ONLY: bindings and TARGET prepared; caller must launch the game command.';return}
     # MinEdLauncher /steam mode requires the Steam client to be running.

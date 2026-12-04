@@ -1,28 +1,23 @@
-# Raxxla Smoke Test Checklist
+# Smoke test
 
-Run on your machine after changes.
+Run after setup on a real Elite install.
 
-## Core
-- [ ] GUI opens, selections persist after relaunch.
-- [ ] Display: Monitor/HMD, Controls: Auto/Sticks/Gamepad/KeyboardMouse.
-- [ ] Optional tools list shows `(install)` labels; checked tools persist.
-- [ ] Skip intro videos toggle persists and restores videos when disabled.
+## Setup
+- [ ] `Setup-Raxxla.cmd` finds Elite, Steam and your bindings (or asks for them).
+- [ ] Both Pad and Sticks bindings are saved in `Bindings\`.
+- [ ] `RaxxlaConfig.json`, `config.json` and `state.json` exist and no game file changed.
 
 ## Launch
-- [ ] Single-account launch works (Steam/MinEdLauncher).
-- [ ] Multi-copy 2+ accounts launches in priority order; invalid targets skipped with clear log.
-- [ ] OBS args include `--scene` / `--collection` when configured.
+- [ ] Launch with a gamepad connected: bindings switch to Pad, TARGET starts minimized (if configured), Elite starts.
+- [ ] Launch with sticks only: bindings switch to Sticks.
+- [ ] Launching while Elite runs shows "Elite is already running" and does nothing else.
+- [ ] A `history\` copy is made when bindings change.
 
-## EDMC / CAPI
-- [ ] EDMC profile switch on launch; profile restored on exit.
-- [ ] No spurious Frontier CAPI login prompt after switches.
+## Companions
+- [ ] Ticked companion tools start; unticked ones do not.
+- [ ] When Elite exits, ticked companions close after about 20 seconds. TARGET stays open.
+- [ ] A companion with an unsaved-changes prompt stays open and is logged.
 
-## ED-UP
-- [ ] If EDHM proxy (`d3d11_edhm.dll`) is present, launcher ensures ED-UP INI chain points to it where applicable (logged).
-
-## Haptics / Installs
-- [ ] EDHaptics install runs when selected (game closed, payload present).
-
-## Rust (optional fast path)
-- [ ] `raxxla-launcher prepare --config <elite-config> --dry-run`
-- [ ] `raxxla-launcher run --config <RaxxlaConfig.json> --elite-config <elite-config> --dry-run --instances 2`
+## Intro videos (only if enabled)
+- [ ] With the box ticked, the intro `.webm` files in `Movies` are renamed to `*.raxxla_skip`.
+- [ ] Unticking it renames them back.

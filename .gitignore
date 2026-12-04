@@ -1,0 +1,9 @@
+# Generated on your machine by Setup-Raxxla.ps1 and the launcher. Never commit these.
+RaxxlaConfig.json
+config.json
+state.json
+Bindings/
+history/
+logs/
+backups/
+*.bak
