@@ -139,8 +139,17 @@ function Ensure-RaxxlaEdmcSandbox([object]$account, [object]$config) {
         if ($profile -and (Test-Path -LiteralPath $profile)) {
             Copy-RaxxlaState $profile $sandboxEdmc $config
         } elseif ($live -and (Test-Path -LiteralPath $live)) {
-            # Seed from live once, but preserve auth only through normal profile flow later.
+            # Seed from live once; auth is cleared below to avoid cross-account mismatch.
             Copy-RaxxlaState $live $sandboxEdmc $config
+        }
+        # Fresh seed: clear CAPI auth to prevent cross-account "customer id doesn't match".
+        # User logs in once; watcher saves sandbox->profile and auth persists thereafter.
+        $sandboxCfg = Join-Path $sandboxEdmc 'config.toml'
+        if (Test-Path -LiteralPath $sandboxCfg) {
+            $t = [IO.File]::ReadAllText($sandboxCfg)
+            $t2 = Set-RaxxlaTomlArray $t 'cmdrs' 'cmdrs = []'
+            $t2 = Set-RaxxlaTomlArray $t2 'fdev_apikeys' 'fdev_apikeys = []'
+            if ($t2 -ne $t) { [IO.File]::WriteAllText($sandboxCfg, $t2, (New-Object Text.UTF8Encoding $false)) }
         }
         [IO.File]::WriteAllText($seedMarker, (Get-Date -Format 'o'), (New-Object Text.UTF8Encoding $false))
     }
