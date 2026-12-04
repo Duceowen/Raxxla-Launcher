@@ -268,6 +268,20 @@ function Show-RaxxlaAccountsForm {
     [void]$f.ShowDialog(); $f.Dispose()
 }
 
+function Style-RaxxlaDialog([System.Windows.Forms.Form]$Form, [string]$Title, [int]$W, [int]$H) {
+    $Form.Text = $Title
+    $Form.ClientSize = New-Object System.Drawing.Size($W, $H)
+    $Form.StartPosition = 'CenterScreen'
+    $Form.FormBorderStyle = 'FixedDialog'
+    $Form.MaximizeBox = $false
+    $Form.MinimizeBox = $false
+    $Form.BackColor = [System.Drawing.Color]::FromArgb(10,14,18)
+    $Form.ForeColor = [System.Drawing.Color]::FromArgb(225,235,230)
+    $Form.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $iconPath = Join-Path $base 'Raxxla.ico'
+    if (Test-Path -LiteralPath $iconPath) { try { $Form.Icon = New-Object System.Drawing.Icon($iconPath) } catch {} }
+}
+
 function Style-Button($btn, [string]$kind = 'secondary') {
     $clrText = [System.Drawing.Color]::FromArgb(225,235,230)
     $btn.FlatStyle = 'Flat'
