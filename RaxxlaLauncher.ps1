@@ -801,7 +801,7 @@ function Show-RaxxlaGui {
     $script:GuiResult = 'cancel'
     $form = New-Object System.Windows.Forms.Form
     $form.Text = 'Raxxla Launcher'
-    $form.ClientSize = New-Object System.Drawing.Size(560, 860)
+    $form.ClientSize = New-Object System.Drawing.Size(560, 890)
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedDialog'
     $form.MaximizeBox = $false
@@ -1029,7 +1029,7 @@ function Show-RaxxlaGui {
     $y += 34
 
     $statusPanel = New-Object System.Windows.Forms.Panel
-    $statusPanel.Left=20; $statusPanel.Top=$y; $statusPanel.Width=515; $statusPanel.Height=62
+    $statusPanel.Left=20; $statusPanel.Top=$y; $statusPanel.Width=515; $statusPanel.Height=84
     $statusPanel.BackColor=$clrCard2
     $statusPanel.add_Paint({
         param($s,$e)
@@ -1039,12 +1039,47 @@ function Show-RaxxlaGui {
     })
     $form.Controls.Add($statusPanel)
     $status = New-Object System.Windows.Forms.Label
-    $status.Left=10; $status.Top=8; $status.Width=495; $status.Height=48; $status.Font=$fontSmall
+    $status.Left=10; $status.Top=8; $status.Width=495; $status.Height=70; $status.Font=$fontSmall
     $status.ForeColor=$clrMuted; $status.BackColor=[System.Drawing.Color]::Transparent
-    $ready = @($config.accounts | Where-Object { $_.edmc_profile -and (Test-Path -LiteralPath $_.edmc_profile) }).Count
-    $status.Text = "EDMC profiles ready: $ready/$($config.accounts.Count)  |  Checked tools run on launch`nDisplay: Monitor = flat screen, HMD = VR headset"
+    $refreshStatus = {
+        try {
+            $acctName = [string]$accountCombo.SelectedItem
+            $acct = @($config.accounts | Where-Object { $_.name -eq $acctName } | Select-Object -First 1)
+            $ready = @($config.accounts | Where-Object { $_.edmc_profile -and (Test-Path -LiteralPath $_.edmc_profile) }).Count
+            $sandboxMode = $true
+            if ($config.settings.PSObject.Properties['edmc_sandbox_mode']) { $sandboxMode = [bool]$config.settings.edmc_sandbox_mode }
+            $sbTxt = 'off'
+            if ($sandboxMode -and $acct.Count) {
+                $sbLocal = Get-RaxxlaEdmcSandboxLocalAppData $acct[0] $config
+                $sbCfg = Join-Path $sbLocal 'EDMarketConnector\config.toml'
+                $authTxt = 'missing'
+                if (Test-Path -LiteralPath $sbCfg) {
+                    $t = [IO.File]::ReadAllText($sbCfg)
+                    $hasAuth = ($t -match '(?m)^\s*cmdrs\s*=\s*\[') -and ($t -notmatch '(?m)^\s*cmdrs\s*=\s*\[\s*\]') -and ($t -match '(?m)^\s*fdev_apikeys\s*=\s*\[') -and ($t -notmatch '(?m)^\s*fdev_apikeys\s*=\s*\[\s*\]')
+                    $authTxt = if ($hasAuth) { 'auth:ok' } else { 'auth:missing' }
+                }
+                $sbTxt = "on ($authTxt)"
+            } elseif (-not $sandboxMode) { $sbTxt = 'off' }
+            $edhmDll = Join-Path $gameDir 'd3d11_edhm.dll'
+            $edupIni = Join-Path $gameDir 'edup.ini'
+            $chainTxt = 'n/a'
+            if (Test-Path -LiteralPath $edhmDll) {
+                $chainOk = $false
+                if (Test-Path -LiteralPath $edupIni) {
+                    $it = [IO.File]::ReadAllText($edupIni)
+                    $chainOk = [bool]($it -match '(?m)^\s*real_dll\s*=\s*d3d11_edhm\.dll\s*$')
+                }
+                $chainTxt = if ($chainOk) { 'ok' } else { 'check' }
+            }
+            $status.Text = "EDMC profiles: $ready/$($config.accounts.Count) | Sandbox: $sbTxt | ED-UP/EDHM: $chainTxt`nAccount: $acctName | Tools run on launch | Display: Monitor=flat, HMD=VR"
+        } catch {
+            $status.Text = "EDMC profiles ready: $($config.accounts.Count) | Diagnostics unavailable"
+        }
+    }
+    & $refreshStatus
+    $accountCombo.add_SelectedIndexChanged({ & $refreshStatus })
     $statusPanel.Controls.Add($status)
-    $y += 74
+    $y += 96
 
     $btnSep = New-Object System.Windows.Forms.Panel
     $btnSep.Left=20; $btnSep.Top=$y; $btnSep.Width=515; $btnSep.Height=1
