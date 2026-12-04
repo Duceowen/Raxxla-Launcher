@@ -1,3 +1,5 @@
+<img width="591" height="933" alt="image" src="https://github.com/user-attachments/assets/6828f034-d2c5-4256-b47e-a93b8e037771" />
+
 # Raxxla Launcher (Full Edition)
 
 > **Transparency note (plain language):** This project was put together quickly with heavy assistance from AI tools (“vibe coded”). It may contain rough edges. Please review scripts before running them, back up important files, and use at your own risk.
