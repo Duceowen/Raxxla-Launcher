@@ -35,7 +35,7 @@ Log 'Elite exited; asking companion tools to close (nothing is force-killed).'
 foreach ($id in $targets) {
     $p = Get-Process -Id $id -ErrorAction SilentlyContinue
     if (-not $p) { Log ('pid ' + $id + ' already closed.'); continue }
-    [void]$p.CloseMainWindow()
+    & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $id 2>&1 | Out-Null
     $waitUntil = (Get-Date).AddSeconds($GracefulCloseSec)
     while ((Get-Date) -lt $waitUntil -and (Get-Process -Id $id -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 1 }
     if (Get-Process -Id $id -ErrorAction SilentlyContinue) {
