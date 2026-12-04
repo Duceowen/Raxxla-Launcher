@@ -499,10 +499,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $base 'config.json')) -or -not (Test
     return
 }
 Log ('Switching bindings to controller=' + $Mode + ' (EliteLaunch.ps1)')
+$global:LASTEXITCODE = 0
 try {
     & $eliteLaunch -PrepareOnly -Controller $Mode 2>&1 | ForEach-Object { Log ([string]$_) }
 } catch { Say ('Bind setup failed; game not launched: ' + $_.Exception.Message) -Alert; return }
-if ($LASTEXITCODE -ne 0) { Say 'Bind setup failed; game not launched. See logs.' -Alert; return }
+if ([int]$global:LASTEXITCODE -ne 0) { Say 'Bind setup failed; game not launched. See logs.' -Alert; return }
 
 foreach ($t in $targets) {
     Start-RaxxlaTarget $t
