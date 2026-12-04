@@ -1137,7 +1137,10 @@ function Show-RaxxlaGui {
             Initialize-RaxxlaProfiles $config
             $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
             if ($selected.Count -and $selected[0].edmc_profile) {
-                $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config
+                $useSandbox = $true
+                if ($config.settings.PSObject.Properties['edmc_sandbox_mode']) { $useSandbox = [bool]$config.settings.edmc_sandbox_mode }
+                if ($useSandbox) { $saved = Save-RaxxlaProfileFromSandbox $selected[0] $config }
+                else { $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config }
                 $status.Text = "Saved EDMC profile for $($script:GuiAccount).`nSettings saved."
                 Log ('Saved EDMC profile: ' + $saved)
             } else {
@@ -1391,7 +1394,10 @@ if ($Gui) {
             Initialize-RaxxlaProfiles $config
             $selected = @($config.accounts | Where-Object { $_.name -eq $script:GuiAccount } | Select-Object -First 1)
             if ($selected.Count -and $selected[0].edmc_profile) {
-                $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config
+                $useSandbox = $true
+                if ($config.settings.PSObject.Properties['edmc_sandbox_mode']) { $useSandbox = [bool]$config.settings.edmc_sandbox_mode }
+                if ($useSandbox) { $saved = Save-RaxxlaProfileFromSandbox $selected[0] $config }
+                else { $saved = Save-RaxxlaProfile ([string]$selected[0].edmc_profile) $config }
                 Write-Output ('Saved EDMC profile: ' + $saved)
                 Log ('Saved EDMC profile: ' + $saved)
             }
