@@ -62,10 +62,7 @@ EDMC integration features (profile swap, sandbox helpers) operate on **local EDM
 
 ## Installation (typical)
 
-1. Extract the package to a folder you control (avoid syncing secrets into public repos).
-2. Run `Install-Raxxla.cmd` if provided, or follow `START HERE.txt`.
-3. Configure `RaxxlaConfig.json` (do not commit personal versions). Use `config.template.json` as a guide for structure only — fill in **your** paths.
-4. Launch via `Raxxla.cmd` / shortcuts as documented in `START HERE.txt`.
+There is no installer. Copy `config.template.json` to `RaxxlaConfig.json` in this folder and fill in **your** paths (game folder, MinEdLauncher or Steam launch target, account names, and any companion tool paths). Then run `Raxxla.cmd`.
 
 ## Logs and troubleshooting
 

@@ -390,24 +390,6 @@ public static class RaxxlaWin32 {
         } catch { Log ('WARNING: TARGETGUI hide failed: ' + $_.Exception.Message) }
         Log 'TARGETGUI launched hidden.'
     }else{Log 'TARGETGUI already running; leaving its current profile unchanged; skipping 5 second wait.'}
-    # Per-mode graphics profile: VR profile when SteamVR (vrserver/vrmonitor) is running, flat otherwise.
-    # Runs before Steam starts the game; Set-EliteGraphicsProfile.ps1 refuses to touch anything if the game is already running.
-    try{
-        $gfx=& (Join-Path $base 'Set-EliteGraphicsProfile.ps1') -Mode auto -Caller 'EliteLaunch'
-        if($gfx){Log ('Graphics profile step: '+$gfx.Status+' ('+$gfx.Mode+')')}
-    }catch{Log ('WARNING: graphics profile step failed: '+$_.Exception.Message)}
-    # Standalone mode stays off until Desktop+ is proven as the VR overlay path.
-    # $enableModernOverlayStandaloneForVr defaults to false so VR does not auto-enable the fullscreen click-through window.
-    try{
-        $vr=[bool](Get-Process vrserver,vrmonitor -ErrorAction SilentlyContinue)
-        $enableModernOverlayStandaloneForVr=$true
-        . (Join-Path $base 'Set-ModernOverlayStandalone.ps1')
-        Set-ModernOverlayStandalone -Enabled ($enableModernOverlayStandaloneForVr -and $vr) -Logger { param($s) Log $s }
-    }catch{Log ('WARNING: could not set Modern Overlay standalone_mode: '+$_.Exception.Message)}
-    # Companion apps (OBS, EDMC, Command Center) are no longer started here.
-    # RaxxlaLauncher starts only the ones selected in the GUI preset, so a
-    # quiet launch shows no console windows and no unrequested GUI windows.
-    Log 'Companion tools are managed by RaxxlaLauncher (preset selection).'
     Assert-GameClosed
     if($PrepareOnly){Log 'PREPARE ONLY: bindings and TARGET prepared; caller must launch the game command.';return}
     # MinEdLauncher /steam mode requires the Steam client to be running.

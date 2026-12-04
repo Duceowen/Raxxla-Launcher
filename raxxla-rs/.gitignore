@@ -1,7 +1,0 @@
-/target
-
-# Local-only personal bind fixtures
-tests/fixtures/live.binds
-tests/fixtures/pad.binds
-tests/fixtures/sticks.binds
-tests/fixtures/state.json
