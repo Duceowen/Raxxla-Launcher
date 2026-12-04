@@ -53,7 +53,7 @@ There is **no other automatic “video pipeline”** in the current sanitized be
 ## ED-UP and updates (safety stance)
 
 - Automatic downloading/extracting/installing of third-party patcher binaries from the internet by this launcher has been **removed** in this sanitized version to reduce supply-chain and trust risks (no hardcoded external tool paths, no silent auto-install of downloaded archives).
-- If you use **ED-UP** or similar tools, install and update them **from their official sources** and verify downloads yourself.
+- **The launcher never updates ED-UP automatically; any ED-UP updates are always manual.** If you use **ED-UP** or similar tools, install and update them **from their official sources** and verify downloads yourself.
 - The launcher may still perform **optional preflight/update checks** for *other* components only if you configure them and choose that behavior (see `update_policy` in config). Review `RaxxlaLauncher.ps1` and related scripts before enabling anything that touches your system.
 
 ## EDMC / profiles
