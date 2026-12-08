@@ -20,7 +20,7 @@ Re-run setup any time to change paths or accounts. If you save a new Custom pres
 3. Starts TARGET minimized, if you configured it.
 4. Starts the launch target (MinEdLauncher or Steam).
 5. Starts the companion tools you ticked. Web links open in your default browser.
-6. Starts a small watcher. When Elite exits, the watcher asks the companion tools it started to close. It waits for each to exit and does not force-kill anything. A tool with an unsaved-changes prompt may stay open; close it yourself.
+6. Starts a small watcher. When Elite exits, the watcher asks the companion tools it started to close and waits for each to exit. A tool with an unsaved-changes prompt may stay open; the watcher tells you in a popup instead of leaving it silently. OBS is the one exception: if it will not close (an error box is up, or its graphics died in a driver reset) and its log shows it is not recording, streaming or saving a replay, the watcher force-closes it.
 
 TARGET is never closed by the watcher.
 
@@ -50,7 +50,8 @@ Elite's bindings file (`Options\Bindings\Custom.*.binds` in your Elite local app
 
 - Binds switching needs both controller bindings saved in Elite. Until both exist, switching does nothing useful.
 - Setup copies the bindings file it finds at setup time. Re-run setup after changing the preset name.
-- Companion tools are asked to close, not forced. Tools with save prompts may stay open.
+- Companion tools are asked to close, not forced, except a stuck OBS that has nothing to lose (see above). Tools with save prompts may stay open, and you get a popup saying so.
+- Before launching, companions that are already running are checked. OBS is restarted when Windows reset the graphics driver after OBS started, or its log shows graphics errors, unless it is recording. Another tool that is not responding gets a popup asking whether to restart it.
 - This version has not been tested end to end on a real Elite install.
 
 ## Logs

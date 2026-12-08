@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Companions that will not close after Elite exits now get a popup instead of a hidden log line.
+- A stuck OBS is force-closed after Elite exits when its log shows it is not recording, streaming or saving a replay (for example after a graphics driver reset left it behind an encoder error box).
+- Before launching, companions that are already running are health-checked. OBS is restarted if the graphics driver was reset after it started or its log shows graphics errors; it is left alone with a popup if it is recording. Other tools that are not responding get a popup offering a restart.
+- The close watcher now checks each process's start time, so a reused process id is never closed by mistake.
 - Removed OpenKneeboard from default tools, VR preset, helper scripts, and VR cockpit docs; VR overlay flow now relies on Desktop+ / EDMC Modern Overlay standalone mode.
 - Removed HWiNFO auto-start helper from the launcher package.
 - Cleaned up stale preset documentation to match actual preset definitions.

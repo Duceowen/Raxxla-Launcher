@@ -12,6 +12,7 @@ $ErrorActionPreference = 'Stop'
 $base = $PSScriptRoot
 $configPath = Join-Path $base 'RaxxlaConfig.json'
 $eliteLaunch = Join-Path $base 'EliteLaunch.ps1'
+. (Join-Path $base 'RaxxlaHealth.ps1')
 $logDir = Join-Path $base 'logs'
 [IO.Directory]::CreateDirectory($logDir) | Out-Null
 $log = Join-Path $logDir ('raxxla-' + (Get-Date -Format 'yyyyMMdd') + '.log')
@@ -175,6 +176,56 @@ function Start-RaxxlaTools([string[]]$SelectedTools) {
             if ($proc) { $script:CompanionPids += [int]$proc.Id }
             Log ('Started ' + $toolName + ' pid=' + $(if ($proc) { $proc.Id } else { '?' }))
         } catch { Log ('WARNING: failed to start ' + $toolName + ': ' + $_.Exception.Message) }
+    }
+}
+
+function Repair-RaxxlaCompanions([string[]]$SelectedTools) {
+    # A companion left running from an earlier session can be broken: OBS keeps running after a graphics
+    # driver reset but can no longer capture or encode. Check each one before reusing it.
+    if ($NoTools) { return }
+    foreach ($toolName in @($SelectedTools | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })) {
+        $tool = @($config.tools | Where-Object { $_.name -eq $toolName } | Select-Object -First 1)
+        if (-not $tool.Count -or $tool[0].type -eq 'url') { continue }
+        $path = [string]$tool[0].path
+        if (-not $path -or $path -like 'shell:*') { continue }
+        $procName = [IO.Path]::GetFileNameWithoutExtension($path)
+        $existing = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if (-not $existing.Count) { continue }
+        $p = $existing[0]
+        $start = $null
+        try { $start = $p.StartTime } catch {}
+        $isObs = ($procName -eq 'obs64')
+        $h = $null
+        if ($isObs) {
+            $h = Get-RaxxlaObsHealth $p
+            $problems = @($h.Problems)
+        } else {
+            $problems = @()
+            if (Test-RaxxlaHung $p.Id 6) { $problems += 'it is not responding' }
+        }
+        if (-not $problems.Count) { Log ($toolName + ' already running (pid ' + $p.Id + ') and looks healthy.'); continue }
+        $why = $problems -join '; '
+        Log ('HEALTH: ' + $toolName + ' (pid ' + $p.Id + ') needs a restart: ' + $why)
+
+        if ($isObs) {
+            if (-not $h.LogRead -or $h.Busy) {
+                $what = if ($h.Busy) { 'It is still ' + $h.BusyWhat } else { 'Raxxla could not read its log to check for a recording' }
+                Log ('HEALTH: left OBS running. ' + $what + '.')
+                [void](Show-RaxxlaPopup ('OBS is running but broken: ' + $why + ".`n`n" + $what + ', so Raxxla left it alone. Stop it in OBS and restart OBS yourself.'))
+                continue
+            }
+            $r = Stop-RaxxlaProcess -ProcessId $p.Id -StartTime $start -GraceSec 20 -AllowForce
+        } else {
+            $ans = Show-RaxxlaPopup ($toolName + ' is already running but ' + $why + ".`n`nRestart it? Raxxla will ask it to close, force it if it will not, and start a fresh copy.") -YesNo
+            if ($ans -ne 'Yes') { Log ('HEALTH: user kept ' + $toolName + ' as it is.'); continue }
+            $r = Stop-RaxxlaProcess -ProcessId $p.Id -StartTime $start -GraceSec 20 -AllowForce
+        }
+        if ($r -eq 'still-open') {
+            Log ('HEALTH: could not close ' + $toolName + ' (pid ' + $p.Id + ').')
+            [void](Show-RaxxlaPopup ('Raxxla could not close ' + $toolName + ' to restart it. Close it in Task Manager.'))
+        } else {
+            Log ('HEALTH: closed ' + $toolName + ' (' + $r + '); a fresh copy starts with the other companions.')
+        }
     }
 }
 
@@ -507,6 +558,8 @@ try {
     & $eliteLaunch -PrepareOnly -Controller $Mode 2>&1 | ForEach-Object { Log ([string]$_) }
 } catch { Say ('Bind setup failed; game not launched: ' + $_.Exception.Message) -Alert; return }
 if ([int]$global:LASTEXITCODE -ne 0) { Say 'Bind setup failed; game not launched. See logs.' -Alert; return }
+
+try { Repair-RaxxlaCompanions -SelectedTools $Tools } catch { Log ('WARNING: companion health check failed: ' + $_.Exception.Message) }
 
 foreach ($t in $targets) {
     Start-RaxxlaTarget $t
