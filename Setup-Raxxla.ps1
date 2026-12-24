@@ -154,16 +154,15 @@ if ($edhmUi) { $tools += [ordered]@{ name='EDHM UI'; type='exe'; path=$edhmUi; a
 $edco = First-Existing @('C:\Program Files (x86)\EDCoPilot\LaunchEDCoPilot.exe','C:\Program Files\EDCoPilot\LaunchEDCoPilot.exe')
 if ($edco) { $tools += [ordered]@{ name='EDCoPilot'; type='exe'; path=$edco; args=''; workdir=(Split-Path -Parent $edco); url='https://www.razzafrag.com/' } }
 if ($obs) { $tools += [ordered]@{ name='OBS'; type='exe'; path=$obs; args='--startreplaybuffer --minimize-to-tray --disable-shutdown-check'; workdir=(Split-Path -Parent $obs); url='https://obsproject.com/' } }
-foreach ($w in @(
-    @{ name='EDJP'; url='https://edjp.colacube.net/' },
-    @{ name='EDOMH'; url='https://edomh.nl/' },
-    @{ name='Inara'; url='https://inara.cz/' },
-    @{ name='EDSM'; url='https://www.edsm.net/' },
-    @{ name='EDTools'; url='https://edtools.cc/' },
-    @{ name='Raven Colonial'; url='https://ravencolonial.com/' })) {
-    $tools += [ordered]@{ name=$w.name; type='url'; path=''; args=''; workdir=''; url=$w.url }
+if (Test-Path -LiteralPath $configPath) {
+    # Keep tools the user added in the launcher window when setup is re-run.
+    try {
+        $oldTools = @((Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json).tools)
+        $found = @($tools | ForEach-Object { [string]$_.name })
+        foreach ($t in $oldTools) { if ($t -and $t.name -and ($found -notcontains [string]$t.name)) { $tools += $t } }
+    } catch { Write-Host '  could not read the old tool list; starting a new one.' }
 }
-Write-Host ('  ' + $tools.Count + ' companion entries available (they only run when you tick them in the launcher).')
+Write-Host ('  ' + $tools.Count + ' companion tool(s) in your list. Add any other program or web page with TOOLS in the launcher window.')
 
 Write-Host ''
 $elite = [ordered]@{

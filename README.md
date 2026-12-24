@@ -11,7 +11,13 @@ Built quickly with AI assistance, so review it before you run it, and back up an
 3. Setup asks which controller your current bindings are for, then asks you to set up Elite for the other controller and save it as a Custom preset. The launcher needs both to switch automatically.
 4. Setup writes its settings files in this folder and can create two Desktop shortcuts.
 
-Re-run setup any time to change paths or accounts. If you save a new Custom preset under a different name, re-run setup so the launcher uses the new file.
+Setup adds the companion tools it finds installed (EDMC, OBS, Observatory, SrvSurvey, EDHM UI, EDCoPilot). It does not add anything else.
+
+## Linking your own tools
+
+Click **TOOLS** in the launcher window to add, change or remove companion tools. A tool is either a program (pick its `.exe` with Browse, and add any arguments it needs) or a web page. Tick the tools you want in the main window. They start when you press LAUNCH, and the programs are closed when Elite exits.
+
+Re-run setup any time to change paths or accounts. Tools you added yourself are kept. If you save a new Custom preset under a different name, re-run setup so the launcher uses the new file.
 
 ## What the launcher does on Launch
 

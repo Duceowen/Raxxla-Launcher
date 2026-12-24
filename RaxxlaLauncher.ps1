@@ -322,6 +322,153 @@ function Show-RaxxlaAccountsForm {
     [void]$f.ShowDialog(); $f.Dispose()
 }
 
+function Show-RaxxlaToolsForm {
+    # Lets the user link any program or web page as a companion tool.
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    $f = New-Object System.Windows.Forms.Form
+    Style-RaxxlaDialog $f 'Raxxla Companion Tools' 740 380
+    $font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $clrInput = [System.Drawing.Color]::FromArgb(14,20,26); $clrText = [System.Drawing.Color]::FromArgb(225,235,230)
+    $clrMuted = [System.Drawing.Color]::FromArgb(150,170,160)
+    if (-not ($config.PSObject.Properties.Name -contains 'tools')) { $config | Add-Member -NotePropertyName tools -NotePropertyValue @() -Force }
+
+    $list = New-Object System.Windows.Forms.ListBox
+    $list.Left = 16; $list.Top = 16; $list.Width = 220; $list.Height = 300; $list.Font = $font
+    $list.BackColor = $clrInput; $list.ForeColor = $clrText; $list.BorderStyle = 'FixedSingle'
+    $f.Controls.Add($list)
+
+    $fields = @{}
+    $y = 16
+    foreach ($label in @('Name','Type','Path or URL','Arguments')) {
+        $l = New-Object System.Windows.Forms.Label; $l.Text = $label; $l.Left = 250; $l.Top = ($y + 3); $l.Width = 90; $l.Font = $font; $l.ForeColor = $clrMuted
+        $f.Controls.Add($l)
+        if ($label -eq 'Type') {
+            $c = New-Object System.Windows.Forms.ComboBox; $c.Left = 340; $c.Top = $y; $c.Width = 380; $c.DropDownStyle = 'DropDownList'; $c.Font = $font
+            $c.BackColor = $clrInput; $c.ForeColor = $clrText; $c.FlatStyle = 'Flat'
+            foreach ($i in @('Program','Web page')) { [void]$c.Items.Add($i) }
+            $c.SelectedIndex = 0
+            $f.Controls.Add($c); $fields[$label] = $c
+        } else {
+            $t = New-Object System.Windows.Forms.TextBox; $t.Left = 340; $t.Top = $y; $t.Width = $(if ($label -eq 'Path or URL') { 290 } else { 380 }); $t.Font = $font
+            $t.BackColor = $clrInput; $t.ForeColor = $clrText; $t.BorderStyle = 'FixedSingle'
+            $f.Controls.Add($t); $fields[$label] = $t
+        }
+        $y += 36
+    }
+
+    $browse = New-Object System.Windows.Forms.Button; $browse.Text = 'Browse'; $browse.Left = 636; $browse.Top = 87; $browse.Width = 84; $browse.Height = 28
+    Style-Button $browse
+    $browse.add_Click({
+        $dlg = New-Object System.Windows.Forms.OpenFileDialog
+        $dlg.Filter = 'Programs (*.exe)|*.exe|All files (*.*)|*.*'
+        $cur = [string]$fields['Path or URL'].Text
+        if ($cur -and (Test-Path -LiteralPath $cur -PathType Leaf)) { $dlg.InitialDirectory = Split-Path -Parent $cur }
+        if ($dlg.ShowDialog() -eq 'OK') {
+            $fields['Path or URL'].Text = $dlg.FileName
+            $fields['Type'].SelectedItem = 'Program'
+            if (-not $fields['Name'].Text -or $fields['Name'].Text -eq 'New Tool') { $fields['Name'].Text = [IO.Path]::GetFileNameWithoutExtension($dlg.FileName) }
+        }
+        $dlg.Dispose()
+    })
+    $f.Controls.Add($browse)
+
+    $refresh = {
+        $list.Items.Clear()
+        foreach ($t in @($config.tools)) { [void]$list.Items.Add([string]$t.name) }
+        if ($list.Items.Count -gt 0 -and $list.SelectedIndex -lt 0) { $list.SelectedIndex = 0 }
+    }
+    $loadSelected = {
+        $i = $list.SelectedIndex; if ($i -lt 0) { return }
+        $t = @($config.tools)[$i]
+        $fields['Name'].Text = [string]$t.name
+        if ([string]$t.type -eq 'url') {
+            $fields['Type'].SelectedItem = 'Web page'; $fields['Path or URL'].Text = [string]$t.url
+        } else {
+            $fields['Type'].SelectedItem = 'Program'; $fields['Path or URL'].Text = [string]$t.path
+        }
+        $fields['Arguments'].Text = [string]$t.args
+    }
+    $list.add_SelectedIndexChanged($loadSelected)
+
+    $setSelectedName = {
+        param([string]$Old, [string]$New)
+        $sel = @($config.settings.selected_tools | ForEach-Object { [string]$_ } | Where-Object { $_ -ne $Old })
+        if ($New -and (@($config.settings.selected_tools) -contains $Old)) { $sel += $New }
+        $config.settings.selected_tools = $sel
+    }
+
+    $saveBtn = New-Object System.Windows.Forms.Button; $saveBtn.Text = 'SAVE'; $saveBtn.Left = 340; $saveBtn.Top = 170; $saveBtn.Width = 90; $saveBtn.Height = 36
+    Style-Button $saveBtn
+    $saveBtn.add_Click({
+        $i = $list.SelectedIndex; if ($i -lt 0) { return }
+        $name = ([string]$fields['Name'].Text).Trim()
+        $target = ([string]$fields['Path or URL'].Text).Trim().Trim('"')
+        if (-not $name) { [void][System.Windows.Forms.MessageBox]::Show('Give the tool a name.', 'Raxxla'); return }
+        $all = @($config.tools)
+        $others = @(for ($j = 0; $j -lt $all.Count; $j++) { if ($j -ne $i) { [string]$all[$j].name } })
+        if ($others -contains $name) { [void][System.Windows.Forms.MessageBox]::Show('Another tool already has that name.', 'Raxxla'); return }
+        $t = @($config.tools)[$i]
+        $oldName = [string]$t.name
+        $isWeb = ([string]$fields['Type'].SelectedItem -eq 'Web page')
+        if ($isWeb -and $target -and $target -notmatch '^[a-z][a-z0-9+.-]*://') { $target = 'https://' + $target }
+        if (-not $isWeb -and $target -and $target -notlike 'shell:*' -and -not (Test-Path -LiteralPath $target -PathType Leaf)) {
+            [void][System.Windows.Forms.MessageBox]::Show(('Raxxla cannot find that program:' + "`n" + $target + "`n`n" + 'Saved anyway; it will be skipped at launch until the path is right.'), 'Raxxla')
+        }
+        $workdir = ''
+        if (-not $isWeb -and $target -and $target -notlike 'shell:*') { try { $workdir = Split-Path -Parent $target } catch {} }
+        $new = [pscustomobject][ordered]@{
+            name = $name
+            type = $(if ($isWeb) { 'url' } elseif ($target -like 'shell:*') { 'app' } else { 'exe' })
+            path = $(if ($isWeb) { '' } else { $target })
+            args = $(if ($isWeb) { '' } else { [string]$fields['Arguments'].Text })
+            workdir = $workdir
+            url = $(if ($isWeb) { $target } else { [string]$t.url })
+        }
+        $arr = @($config.tools); $arr[$i] = $new; $config.tools = $arr
+        if ($oldName -ne $name) { & $setSelectedName $oldName $name }
+        Save-RaxxlaConfig
+        & $refresh; $list.SelectedIndex = [Math]::Min($i, $list.Items.Count-1); & $loadSelected
+    })
+    $f.Controls.Add($saveBtn)
+
+    $addBtn = New-Object System.Windows.Forms.Button; $addBtn.Text = 'ADD'; $addBtn.Left = 440; $addBtn.Top = 170; $addBtn.Width = 90; $addBtn.Height = 36
+    Style-Button $addBtn
+    $addBtn.add_Click({
+        $n = 'New Tool'; $k = 2
+        while (@($config.tools | ForEach-Object { [string]$_.name }) -contains $n) { $n = 'New Tool ' + $k; $k++ }
+        $config.tools = @($config.tools) + @([pscustomobject][ordered]@{ name = $n; type = 'exe'; path = ''; args = ''; workdir = ''; url = '' })
+        Save-RaxxlaConfig
+        & $refresh; $list.SelectedIndex = $list.Items.Count-1
+    })
+    $f.Controls.Add($addBtn)
+
+    $removeBtn = New-Object System.Windows.Forms.Button; $removeBtn.Text = 'REMOVE'; $removeBtn.Left = 540; $removeBtn.Top = 170; $removeBtn.Width = 90; $removeBtn.Height = 36
+    Style-Button $removeBtn
+    $removeBtn.add_Click({
+        $i = $list.SelectedIndex; if ($i -lt 0) { return }
+        $name = [string]@($config.tools)[$i].name
+        $config.tools = @($config.tools | Where-Object { [string]$_.name -ne $name })
+        & $setSelectedName $name ''
+        Save-RaxxlaConfig
+        foreach ($k in @($fields.Keys)) { if ($k -ne 'Type') { $fields[$k].Text = '' } }
+        & $refresh; & $loadSelected
+    })
+    $f.Controls.Add($removeBtn)
+
+    $close = New-Object System.Windows.Forms.Button; $close.Text = 'CLOSE'; $close.Left = 640; $close.Top = 170; $close.Width = 80; $close.Height = 36
+    Style-Button $close
+    $close.add_Click({ $f.Close() }); $f.Controls.Add($close)
+
+    $help = New-Object System.Windows.Forms.Label
+    $help.Left = 250; $help.Top = 220; $help.Width = 470; $help.Height = 110; $help.Font = $font; $help.ForeColor = $clrMuted
+    $help.Text = "Link any program (.exe) or web page. Tick the tools you want in the launcher window: they start with Elite, and programs Raxxla started are asked to close when Elite exits. Web pages open in your default browser. Press SAVE after changing a tool."
+    $f.Controls.Add($help)
+
+    & $refresh; & $loadSelected
+    [void]$f.ShowDialog(); $f.Dispose()
+}
+
 function Style-RaxxlaDialog([System.Windows.Forms.Form]$Form, [string]$Title, [int]$W, [int]$H) {
     $Form.Text = $Title
     $Form.ClientSize = New-Object System.Drawing.Size($W, $H)
@@ -467,7 +614,7 @@ function Show-RaxxlaGui {
 
     $statusLbl = New-Object System.Windows.Forms.Label
     $statusLbl.Left = 20; $statusLbl.Top = $y; $statusLbl.Width = 515; $statusLbl.Height = 60; $statusLbl.Font = $fontSmall; $statusLbl.ForeColor = $clrMuted
-    $statusLbl.Text = 'Bindings switch to the chosen controller type on launch. Companion tools you tick are closed when Elite exits; TARGET stays open. See README.md.'
+    $statusLbl.Text = 'Bindings switch to the chosen controller type on launch. Companion tools you tick start with Elite and are closed when Elite exits; TARGET stays open. Use TOOLS to link your own programs and web pages.'
     $form.Controls.Add($statusLbl)
     $y += 70
 
@@ -481,7 +628,12 @@ function Show-RaxxlaGui {
     $accountsBtn.add_Click({ $script:GuiResult = 'accounts'; $form.Close() })
     $form.Controls.Add($accountsBtn)
 
-    $cancel = New-Object System.Windows.Forms.Button; $cancel.Text = 'CANCEL'; $cancel.Left = 290; $cancel.Top = $y; $cancel.Width = 115; $cancel.Height = 42
+    $toolsBtn = New-Object System.Windows.Forms.Button; $toolsBtn.Text = 'TOOLS'; $toolsBtn.Left = 290; $toolsBtn.Top = $y; $toolsBtn.Width = 110; $toolsBtn.Height = 42
+    Style-Button $toolsBtn
+    $toolsBtn.add_Click({ $script:GuiResult = 'tools'; $form.Close() })
+    $form.Controls.Add($toolsBtn)
+
+    $cancel = New-Object System.Windows.Forms.Button; $cancel.Text = 'CANCEL'; $cancel.Left = 410; $cancel.Top = $y; $cancel.Width = 125; $cancel.Height = 42
     Style-Button $cancel
     $cancel.add_Click({ $script:GuiResult = 'cancel'; $form.Close() })
     $form.Controls.Add($cancel)
@@ -508,6 +660,7 @@ if ($Gui) {
         Show-RaxxlaGui
         if ($script:GuiResult -eq 'cancel') { return }
         if ($script:GuiResult -eq 'accounts') { Show-RaxxlaAccountsForm; $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json; continue }
+        if ($script:GuiResult -eq 'tools') { Show-RaxxlaToolsForm; $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json; continue }
         break
     }
     $Account = [string]$config.settings.last_account
