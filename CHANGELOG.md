@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Raxxla is now just a launcher. The update center, updater scripts, tool presets and suggested graphics/overlay settings from the 2.x Full edition are gone. It downloads and installs nothing.
+- New **TOOLS** window: link any program or web page as a companion tool, with Browse, arguments, add and remove.
+- Setup no longer adds a built-in list of suggested websites; it only adds the companion tools it finds installed.
+- Re-running setup keeps the tools you added yourself.
 - Companions that will not close after Elite exits now get a popup instead of a hidden log line.
 - A stuck OBS is force-closed after Elite exits when its log shows it is not recording, streaming or saving a replay (for example after a graphics driver reset left it behind an encoder error box).
 - Before launching, companions that are already running are health-checked. OBS is restarted if the graphics driver was reset after it started or its log shows graphics errors; it is left alone with a popup if it is recording. Other tools that are not responding get a popup offering a restart.
