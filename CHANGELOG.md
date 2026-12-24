@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.0.0
 
 - Raxxla is now just a launcher. The update center, updater scripts, tool presets and suggested graphics/overlay settings from the 2.x Full edition are gone. It downloads and installs nothing.
 - New **TOOLS** window: link any program or web page as a companion tool, with Browse, arguments, add and remove.
